@@ -1,6 +1,6 @@
 // 맵 데이터를 불러와 타일 조회, 광선 진행, 상호작용 오브젝트 조회를 제공한다.
 
-import { TILE, TILE_CHARS, TILE_OBJECTS } from './tiles.js';
+import { TILE, TILE_CHARS, TILE_OBJECTS, isFloorTile, DOOR_TILES } from './tiles.js';
 
 const DEFAULT_LAMPS = { spacing: 3, offsetX: 1, offsetY: 1 };
 
@@ -35,7 +35,7 @@ export function createMap(data) {
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const make = TILE_OBJECTS[tiles[y][x]];
-      if (make) objects.set(cellKey(x, y), { ...make(), x, y });
+      if (make) objects.set(cellKey(x, y), { ...make(), x, y, mapId: data.id });
     }
   }
 
@@ -47,10 +47,10 @@ export function createMap(data) {
   }
 
   for (const door of data.doors || []) {
-    if (tiles[door.y]?.[door.x] !== TILE.DOOR) {
+    if (!DOOR_TILES.has(tiles[door.y]?.[door.x])) {
       throw new Error(`맵 ${data.id}: (${door.x}, ${door.y})에 문 타일이 없습니다`);
     }
-    objects.set(cellKey(door.x, door.y), { type: 'door', ...door });
+    objects.set(cellKey(door.x, door.y), { type: 'door', ...door, mapId: data.id });
   }
 
   function tileAt(x, y) {
@@ -74,7 +74,7 @@ export function createMap(data) {
     let side = 0;
     let tile = TILE.FLOOR;
 
-    while (tile === TILE.FLOOR) {
+    while (isFloorTile(tile)) {
       if (sideX < sideY) {
         sideX += deltaX;
         cellX += stepX;
@@ -106,7 +106,7 @@ export function createMap(data) {
     lamps: { ...DEFAULT_LAMPS, ...data.lamps },
     objects,
     tileAt,
-    isWalkable: (x, y) => tileAt(x, y) === TILE.FLOOR,
+    isWalkable: (x, y) => isFloorTile(tileAt(x, y)),
     objectAt: (x, y) => objects.get(cellKey(x, y)) || null,
     castRay,
   };

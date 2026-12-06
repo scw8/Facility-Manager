@@ -1,6 +1,6 @@
 // 우측 상단 미니맵. 맵이 표시 범위보다 크면 플레이어를 따라 스크롤한다.
 
-import { TILE } from '../world/tiles.js';
+import { TILE, isFloorTile } from '../world/tiles.js';
 import { PANEL_STATE } from '../world/world.js';
 import { SCREEN_W, FOV_PLANE } from './renderer.js';
 
@@ -25,6 +25,9 @@ const TILE_COLORS = {
   [TILE.TOOLWALL]: '#d07030',
   [TILE.TOOLBOX]: '#d03030',
   [TILE.SHELF]: '#a0a0b0',
+  [TILE.PILLAR]: '#5c5e60',
+  [TILE.ELEVATOR]: '#d0d8e0',
+  [TILE.RAMP]: '#e0b030',
 };
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -54,7 +57,7 @@ export function drawMinimap(ctx, map, player, time) {
       const x = startX + i;
       const y = startY + j;
       const tile = map.tileAt(x, y);
-      if (tile === TILE.FLOOR) continue;
+      if (isFloorTile(tile)) continue;
       let color = TILE_COLORS[tile];
       if (map.objectAt(x, y)?.type === 'leak') color = blinkOn ? '#3aa0ff' : '#10305a';
       if (tile === TILE.PANEL) {

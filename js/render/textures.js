@@ -597,6 +597,81 @@ function paintPipesLeak(put, rect) {
   rect(8, 30, 6, 1, 150, 200, 240);
 }
 
+// 주차장 바닥: 회녹색 에폭시, 체크무늬 없이 닳은 자국만
+function paintParkingFloor(put) {
+  const rnd = makeRandom(71);
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const v = rnd() * 7;
+      put(x, y, 70 + v, 88 + v, 78 + v);
+    }
+  }
+}
+
+// 주차칸: 에폭시 바닥 + 칸 경계의 흰 주차선. vertical이면 선이 왼쪽 가장자리, 아니면 위쪽 가장자리
+function paintStall(put, rect, vertical) {
+  paintParkingFloor(put);
+  if (vertical) rect(0, 0, 2, TEX_SIZE, 214, 214, 200);
+  else rect(0, 0, TEX_SIZE, 2, 214, 214, 200);
+}
+
+// 주차장 기둥: 매끈한 콘크리트, 아래는 초록 도장, 모서리에 노랑·검정 보호띠
+function paintPillar(put, rect) {
+  const rnd = makeRandom(83);
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const v = 150 + rnd() * 12;
+      put(x, y, v, v, v - 4);
+    }
+  }
+  rect(0, 18, TEX_SIZE, 14, 46, 120, 84); // 아래쪽 초록 도장
+  rect(0, 17, TEX_SIZE, 1, 230, 230, 220);
+  for (let y = 22; y < 32; y++) {
+    for (let x = 0; x < 4; x++) {
+      const stripe = Math.floor((x + y) / 2) % 2 === 0;
+      put(x, y, stripe ? 230 : 30, stripe ? 190 : 30, stripe ? 30 : 30);
+      put(31 - x, y, stripe ? 230 : 30, stripe ? 190 : 30, stripe ? 30 : 30);
+    }
+  }
+}
+
+// 엘리베이터: 스테인리스 양문 + 위쪽 층 표시창 + 호출 버튼
+function paintElevator(put, rect) {
+  rect(0, 0, TEX_SIZE, TEX_SIZE, 96, 98, 102);
+  for (let y = 6; y < TEX_SIZE; y++) {
+    for (let x = 4; x < 28; x++) {
+      const v = 150 + ((x * 7) % 5) * 6 + (y % 9 === 0 ? -14 : 0);
+      put(x, y, v, v + 2, v + 6);
+    }
+  }
+  rect(15, 6, 2, 26, 70, 72, 76); // 문 가운데 틈
+  rect(4, 6, 24, 1, 200, 202, 206);
+  rect(11, 1, 10, 4, 20, 20, 22); // 층 표시창
+  rect(13, 2, 2, 2, 255, 120, 40);
+  rect(17, 2, 2, 2, 255, 120, 40);
+  rect(29, 16, 2, 4, 40, 40, 44); // 호출 버튼
+  rect(29, 17, 2, 1, 120, 220, 255);
+}
+
+// 차량 경사로 입구: 어두운 구멍 + 노랑·검정 사선 테두리 + 화살표
+function paintRamp(put, rect) {
+  for (let y = 0; y < TEX_SIZE; y++) {
+    for (let x = 0; x < TEX_SIZE; x++) {
+      const v = 18 + (y / TEX_SIZE) * 30;
+      put(x, y, v, v, v + 4);
+    }
+  }
+  for (let x = 0; x < TEX_SIZE; x++) {
+    for (let y = 0; y < 4; y++) {
+      const stripe = Math.floor((x + y) / 3) % 2 === 0;
+      put(x, y, stripe ? 236 : 24, stripe ? 190 : 24, stripe ? 30 : 24);
+    }
+  }
+  rect(15, 12, 2, 12, 236, 236, 220); // 아래쪽(내려가는 길)을 가리키는 화살표
+  for (let j = 0; j < 4; j++) rect(12 + j, 20 + j, 8 - 2 * j, 1, 236, 236, 220);
+  rect(0, 28, TEX_SIZE, 4, 90, 92, 88); // 경사로 바닥
+}
+
 const LAMP_RED_ON = [255, 40, 30];
 const LAMP_OFF = [70, 74, 70];
 const LAMP_GREEN = [60, 255, 110];
@@ -635,6 +710,12 @@ export const TEXTURES = {
   panelFaultOff: createTexture((p, r) => paintPanel(p, r, [120, 20, 16], [24, -30, -34]), WEAR.panel),
   panelFixed: createTexture((p, r) => paintPanel(p, r, LAMP_GREEN, NO_TINT), WEAR.panel),
   floor: createVariants(paintFloor, WEAR.floor),
+  parking: createVariants(paintParkingFloor, WEAR.floor),
+  [TILE.STALL_X]: createVariants((p, r) => paintStall(p, r, true), WEAR.floor),
+  [TILE.STALL_Y]: createVariants((p, r) => paintStall(p, r, false), WEAR.floor),
+  [TILE.PILLAR]: createVariants(paintPillar, WEAR.concrete),
+  [TILE.ELEVATOR]: [createTexture(paintElevator, WEAR.panel)],
+  [TILE.RAMP]: [createTexture(paintRamp, WEAR.concrete)],
   wood: createVariants(paintWood, WEAR.wood),
   wallpaper: createVariants(paintWallpaper, WEAR.wallpaper),
   ceiling: createVariants(paintCeiling, WEAR.ceiling),

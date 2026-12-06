@@ -539,7 +539,7 @@ const schedule = createSchedule([
   {
     time: '19:00',
     run: () => {
-      showMessage('검침 시간! 지하 1층 기계실·전기실·비트를 점검하세요', COLOR.ALERT, 4);
+      showMessage('검침 시간! 지하 1층 열교환기실과 지하 3층 기계·전기실을 점검하세요', COLOR.ALERT, 4);
       queueTip('inspection');
     },
   },
@@ -830,16 +830,16 @@ function updateFaults(minutes) {
 
   if (state.nextFaultTimer > 0) {
     state.nextFaultTimer -= minutes;
-    if (state.nextFaultTimer <= 0 && world.spawnFault(state.lastRepaired, now)) {
-      alert('분전반 누전 발생! (미니맵 빨간 점)');
-    }
+    const panel = state.nextFaultTimer <= 0 && world.spawnFault(state.lastRepaired, now);
+    if (panel) alert(`${world.mapNameOf(panel)} 분전반 누전 발생!`);
   }
 
   state.nextLeakTimer -= minutes;
   if (state.nextLeakTimer <= 0) {
     state.nextLeakTimer = nextLeakDelay();
     const leaks = world.faults().filter((f) => f.type === 'leak').length;
-    if (leaks < MAX_LEAKS && world.spawnLeak(now)) alert('지하 1층 배관 누수 발생! (미니맵 파란 점)');
+    const leak = leaks < MAX_LEAKS && world.spawnLeak(now);
+    if (leak) alert(`${world.mapNameOf(leak)} 배관 누수 발생!`);
   }
 
   // 오래 방치된 고장은 평판을 깎는다

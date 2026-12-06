@@ -6,7 +6,7 @@
 // prompt(obj, state)는 바라볼 때 띄울 안내, interact(obj, game)는 E를 눌렀을 때 동작이다.
 
 import { PANEL_STATE } from '../world/world.js';
-import { TILE } from '../world/tiles.js';
+import { isFloorTile } from '../world/tiles.js';
 import { completeRepair } from './progress.js';
 import { applyEffect, EFFECTS } from './stats.js';
 import { isBetween, skipFor, skipUntil } from '../core/clock.js';
@@ -138,6 +138,7 @@ const HANDLERS = {
   door: {
     prompt(door) {
       if (door.commute) return `${KEY_HINT}출근하기 → 사무실 (${COMMUTE_MINUTES}분)`;
+      if (door.to && door.label) return `${KEY_HINT}${door.label} → ${withDirection(door.toName)} 이동`;
       if (door.to) return `${KEY_HINT}${withDirection(door.toName)} 이동`;
       return `${door.label || '문'} · 잠김`;
     },
@@ -280,7 +281,7 @@ const HANDLERS = {
 // 바라보는 방향, 손 닿는 거리 안의 오브젝트
 export function findTarget(map, player) {
   const hit = map.castRay(player.x, player.y, Math.cos(player.angle), Math.sin(player.angle));
-  if (hit.tile === TILE.FLOOR || hit.dist > INTERACT_RANGE) return null;
+  if (isFloorTile(hit.tile) || hit.dist > INTERACT_RANGE) return null;
   return map.objectAt(hit.cellX, hit.cellY);
 }
 

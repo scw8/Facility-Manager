@@ -62,7 +62,7 @@ export const TIPS = {
     title: '사무실',
     lines: [
       '남서쪽 방: 공구실 — 벽 공구판·공구함·자재 선반',
-      '동쪽 문: 지하 1층(분전반·기계실·전기실·비트)',
+      '동쪽 문: 계단으로 지하 1층 (지하 2·3층은 계단실·경사로로)',
       '서쪽 문: 구내식당 / 위쪽 방: 휴게실·샤워실',
       '먼저 공구실에서 테스터기·드라이버·절연장갑을 챙기자.',
       '고장 난 분전반은 미니맵에서 빨갛게 깜빡인다.',
@@ -71,8 +71,9 @@ export const TIPS = {
   inspection: {
     title: '19시 검침',
     lines: [
-      '지하 1층 6곳을 돌며 계기와 설비를 점검한다.',
-      '기계실: 감시반 2곳·열량계 / 전기실: 발전기 / 비트: 배관 2곳',
+      '지하 6곳을 돌며 계기와 설비를 점검한다.',
+      '지하 1층 열교환기실: 감시반 2곳·열량계',
+      '지하 3층(A구역 계단실): 발전기실 발전기 · 기계실 비트 배관 2곳',
       '수치를 기준과 비교해 정상·이상을 고른다. (비트는 손전등 필요)',
       '누수를 찾으면 배관 교체 공구를 챙겨 와서 교체한다.',
       '결과는 퇴근 때 업무일지에서 채점된다. 마감 22:00.',
@@ -104,7 +105,7 @@ export function currentObjective(state, world) {
   if (inspection && !inspection.done && isBetween(clock, '19:00', '22:00')) {
     const { judged, total } = progressCount(inspection);
     if (!hasItem(state, 'flashlight')) return `검침 ${judged}/${total} — 공구실에서 손전등부터`;
-    return `검침 ${judged}/${total} — 지하 1층 기계실·전기실·비트`;
+    return `검침 ${judged}/${total} — 지하 1층 열교환기실 · 지하 3층 기계·전기실`;
   }
   const leakFound = inspection && Object.values(inspection.points).some(
     (p) => p.readings.leak === true && p.judged === 'abnormal' && !p.fixed
@@ -118,12 +119,12 @@ export function currentObjective(state, world) {
   if (faults.some((f) => f.type === 'leak')) {
     const problem = checkTask(state, 'pipeReplace');
     if (problem && problem.startsWith('필요')) return '배관 누수! 공구실에서 파이프렌치·몽키·테이프·교체용 배관 챙기기';
-    return '지하 1층 배관 누수 교체 (미니맵 파란 점)';
+    return `${world.mapNameOf(faults.find((f) => f.type === 'leak'))} 배관 누수 교체 (미니맵 파란 점)`;
   }
   if (faults.length > 0) {
     const problem = checkTask(state, 'short');
     if (problem && problem.startsWith('필요')) return '공구실(남서쪽 방)에서 수리 공구 챙기기';
-    return '지하 1층 고장 분전반 수리 (미니맵 빨간 점)';
+    return `${world.mapNameOf(faults[0])} 고장 분전반 수리 (미니맵 빨간 점)`;
   }
   if (inspection?.done && !state.shift.showered) return '샤워실에서 씻을 수 있다';
   if (isBetween(clock, '22:00', '06:00')) return '휴게실 침상에서 쉴 수 있다';

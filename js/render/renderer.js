@@ -89,7 +89,9 @@ export function createRenderer(ctx) {
         const texel = texY * TEX_SIZE + texX;
 
         const variant = cellHash(cellX, cellY) % TEXTURE_VARIANTS;
-        plot(floorRow + x, floorTexture[variant][texel], shade);
+        const floorTile = map.tileAt(cellX, cellY);
+        const cellFloor = floorTile === TILE.STALL_X || floorTile === TILE.STALL_Y ? TEXTURES[floorTile] : floorTexture;
+        plot(floorRow + x, cellFloor[variant][texel], shade);
 
         let ceiling = TEXTURES.ceiling[variant];
         let ceilingShade = shade;

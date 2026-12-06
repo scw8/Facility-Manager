@@ -6,13 +6,31 @@ import { TILE } from './tiles.js';
 
 export const PANEL_STATE = { NORMAL: 'normal', FAULT: 'fault', FIXED: 'fixed' };
 
+const NEIGHBORS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+function spawnInFrontOf(map, doorId) {
+  const door = [...map.objects.values()].find((o) => o.type === 'door' && o.id === doorId);
+  if (!door) throw new Error(`맵 ${map.id}: 문 ${doorId}가 없습니다`);
+  // 주차칸보다 차로(일반 바닥) 쪽을 문 앞으로 본다 (코어 모서리의 문)
+  const open = NEIGHBORS.filter(([dx, dy]) => map.isWalkable(door.x + dx, door.y + dy));
+  const side = open.find(([dx, dy]) => map.tileAt(door.x + dx, door.y + dy) === TILE.FLOOR) ?? open[0];
+  if (!side) throw new Error(`맵 ${map.id}: 문 ${doorId} 앞에 바닥이 없습니다`);
+  const [dx, dy] = side;
+  return { x: door.x + dx + 0.5, y: door.y + dy + 0.5, angle: Math.atan2(dy, dx) };
+}
+
 export function createWorld() {
   const maps = new Map(MAP_DATA.map((data) => [data.id, createMap(data)]));
 
-  // 문에 목적지 이름을 달아 둔다 ("지하 1층으로 이동" 안내용)
+  // 문에 목적지 이름을 달아 둔다 ("지하 1층으로 이동" 안내용).
+  // toDoor(도착할 문 id)가 있으면 그 문 앞 바닥에, 문을 등지고 서도록 도착 위치를 정한다.
   for (const map of maps.values()) {
     for (const obj of map.objects.values()) {
-      if (obj.type === 'door' && obj.to) obj.toName = maps.get(obj.to).name;
+      if (obj.type !== 'door' || !obj.to) continue;
+      const target = maps.get(obj.to);
+      if (!target) throw new Error(`맵 ${map.id}: 문 목적지 ${obj.to}가 없습니다`);
+      obj.toName = target.name;
+      if (obj.toDoor && !obj.spawn) obj.spawn = spawnInFrontOf(target, obj.toDoor);
     }
   }
 
@@ -23,7 +41,7 @@ export function createWorld() {
       for (let y = 0; y < map.height; y++) {
         for (let x = 0; x < map.width; x++) {
           if (map.tileAt(x, y) !== TILE.PIPES || map.objectAt(x, y)) continue;
-          const reachable = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => map.isWalkable(x + dx, y + dy));
+          const reachable = NEIGHBORS.some(([dx, dy]) => map.isWalkable(x + dx, y + dy));
           if (reachable) cells.push({ map, x, y });
         }
       }
@@ -52,6 +70,11 @@ export function createWorld() {
   return {
     maps,
 
+    // 오브젝트(고장 등)가 있는 맵 이름
+    mapNameOf(obj) {
+      return maps.get(obj.mapId)?.name ?? '';
+    },
+
     getMap(id) {
       const map = maps.get(id);
       if (!map) throw new Error(`없는 맵입니다: ${id}`);
@@ -72,7 +95,7 @@ export function createWorld() {
       const cells = leakCandidates();
       if (cells.length === 0) return null;
       const { map, x, y } = cells[Math.floor(Math.random() * cells.length)];
-      const leak = { type: 'leak', name: '배관 누수', x, y, faultSince: now, lastPenalty: now };
+      const leak = { type: 'leak', name: '배관 누수', x, y, mapId: map.id, faultSince: now, lastPenalty: now };
       map.objects.set(cellKey(x, y), leak);
       return leak;
     },
@@ -99,7 +122,7 @@ export function createWorld() {
       for (const [mapId, x, y, faultSince, lastPenalty] of list || []) {
         const map = maps.get(mapId);
         if (map && map.tileAt(x, y) === TILE.PIPES) {
-          map.objects.set(cellKey(x, y), { type: 'leak', name: '배관 누수', x, y, faultSince, lastPenalty });
+          map.objects.set(cellKey(x, y), { type: 'leak', name: '배관 누수', x, y, mapId, faultSince, lastPenalty });
         }
       }
     },
