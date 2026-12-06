@@ -67,7 +67,8 @@ body {
 }
 
 #reset-btn,
-.speed-btn {
+.speed-btn,
+.mute-btn {
   margin-left: 12px;
   padding: 1px 8px;
   border: 1px solid #3a423d;
@@ -79,7 +80,8 @@ body {
 }
 
 #reset-btn:hover,
-.speed-btn:hover {
+.speed-btn:hover,
+.mute-btn:hover {
   color: #d6ddd8;
 }
 
@@ -157,4 +159,10 @@ body {
 #touch .touch-speed {
   margin: 0;
   padding: 10px 8px;
+}
+
+.touch-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }

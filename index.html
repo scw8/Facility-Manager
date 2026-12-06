@@ -17,8 +17,9 @@
     </div>
 
     <p id="help">
-      W/S 전진·후진 &nbsp;·&nbsp; A/D 회전 &nbsp;·&nbsp; E 또는 Space 상호작용(누르고 있기) &nbsp;·&nbsp; 1~8 아이템 &nbsp;·&nbsp; T 배속 &nbsp;·&nbsp; H 도움말
+      W/S 전진·후진 &nbsp;·&nbsp; A/D 회전 &nbsp;·&nbsp; E 또는 Space 상호작용(누르고 있기) &nbsp;·&nbsp; 1~8 아이템 &nbsp;·&nbsp; T 배속 &nbsp;·&nbsp; M 소리 &nbsp;·&nbsp; H 도움말
       <button class="speed-btn" type="button">▶ 1배속</button>
+      <button class="mute-btn" type="button">🔊 소리</button>
       <button id="reset-btn" type="button">처음부터</button>
     </p>
 
@@ -29,7 +30,10 @@
         <button data-key="back" class="dn" aria-label="후진">▼</button>
         <button data-key="right" class="rt" aria-label="오른쪽 회전">▶</button>
       </div>
-      <button class="speed-btn touch-speed" type="button" aria-label="배속">▶ 1배속</button>
+      <div class="touch-side">
+        <button class="mute-btn touch-speed" type="button" aria-label="소리">🔊 소리</button>
+        <button class="speed-btn touch-speed" type="button" aria-label="배속">▶ 1배속</button>
+      </div>
       <button id="use-btn" aria-label="사용">사용</button>
     </div>
   </main>

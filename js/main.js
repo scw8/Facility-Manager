@@ -81,6 +81,7 @@ import {
 import { RULES, NOTES, PATROL_START, PATROL_DEADLINE, PATROL_SCORE, FAINT_EFFECT } from '../data/patrol.js';
 import { withDirection } from './core/korean.js';
 import { createRenderer } from './render/renderer.js';
+import { updateAudio, toggleMute, isMuted } from './core/audio.js';
 import {
   createTextLayer,
   drawHudGraphics,
@@ -500,6 +501,12 @@ function syncSpeedButtons() {
   }
 }
 
+function syncMuteButtons() {
+  for (const button of document.querySelectorAll('.mute-btn')) {
+    button.textContent = isMuted() ? '🔇 소리 끔' : '🔊 소리';
+  }
+}
+
 // Esc: 공구실 보관함·쇼핑·도움말처럼 닫을 수 있는 창을 닫는다
 function closeScreen() {
   if (state.screen === 'storage') state.screen = null;
@@ -910,9 +917,15 @@ const input = setupInput({
   },
   onHelp: openHelp,
   onBack: closeScreen,
+  onMute() {
+    toggleMute();
+    syncMuteButtons();
+    showMessage(isMuted() ? '소리 끔' : '소리 켬');
+  },
   onSpeed() {
     const speed = toggleSpeed(state.clock);
     syncSpeedButtons();
+syncMuteButtons();
     showMessage(speed === 1 ? '1배속: 평소 속도' : '2배속: 시간이 두 배로 흐른다');
   },
   onWheel(delta) {
@@ -1140,6 +1153,7 @@ function frame(now) {
   const dt = Math.min((now - lastFrame) / 1000, MAX_FRAME_SECONDS);
   lastFrame = now;
   update(dt);
+  updateAudio(state, world, dt);
   draw();
   requestAnimationFrame(frame);
 }

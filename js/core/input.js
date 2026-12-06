@@ -1,6 +1,6 @@
 // 키보드·터치 입력. 이동 키와 사용 키(use)는 눌림 상태로, 사용 키를 누른 순간은 콜백으로 전달한다.
 // 위/아래(onMenu({ move }))와 숫자키(onMenu({ pick }))는 메뉴 선택이나 아이템 슬롯 선택에 쓴다.
-// Esc는 onBack()으로 열린 창을 닫는다. T와 배속 버튼은 onSpeed()로 1배속·2배속을 바꾼다.
+// Esc는 onBack()으로 열린 창을 닫는다. T와 배속 버튼은 onSpeed()로 1배속·2배속을, M과 소리 버튼은 onMute()로 소리를 끄고 켠다.
 // 마우스 휠은 onWheel(±1), 게임 화면 터치·클릭은 onTap(x, y) (320×200 좌표)로 전달한다.
 
 const KEY_BINDINGS = {
@@ -16,7 +16,7 @@ const KEY_BINDINGS = {
 
 const INTERACT_KEYS = new Set(['KeyE', 'Space']);
 
-export function setupInput({ onInteract, onMenu, onWheel, onTap, onHelp, onBack, onSpeed }) {
+export function setupInput({ onInteract, onMenu, onWheel, onTap, onHelp, onBack, onSpeed, onMute }) {
   const input = { forward: false, back: false, left: false, right: false, use: false };
 
   window.addEventListener('keydown', (e) => {
@@ -28,6 +28,8 @@ export function setupInput({ onInteract, onMenu, onWheel, onTap, onHelp, onBack,
       if (!e.repeat && action === 'back') onMenu({ move: 1 });
     } else if (e.code === 'Escape' || e.key === 'Escape' || e.key === 'Esc') {
       if (!e.repeat) onBack();
+    } else if (e.code === 'KeyM') {
+      if (!e.repeat) onMute();
     } else if (e.code === 'KeyT') {
       if (!e.repeat) onSpeed();
     } else if (e.code === 'KeyH') {
@@ -70,6 +72,14 @@ export function setupInput({ onInteract, onMenu, onWheel, onTap, onHelp, onBack,
     button.addEventListener('pointerup', release);
     button.addEventListener('pointercancel', release);
     button.addEventListener('pointerleave', release);
+  }
+
+  for (const button of document.querySelectorAll('.mute-btn')) {
+    button.addEventListener('click', (e) => {
+      e.preventDefault();
+      button.blur();
+      onMute();
+    });
   }
 
   for (const button of document.querySelectorAll('.speed-btn')) {
