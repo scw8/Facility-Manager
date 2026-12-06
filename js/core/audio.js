@@ -5,7 +5,7 @@
 // 브라우저는 사용자가 처음 키를 누르거나 화면을 누른 뒤에만 소리를 허락한다.
 
 const MUTE_KEY = 'facility-manager-muted';
-const MASTER_VOLUME = 0.55;
+const MASTER_VOLUME = 1.0; // 예전 0.55. 압축기가 큰 소리를 눌러 줘서 깨지지 않는다
 const ALERT_COLOR = '#ff8a6a';
 
 let ac = null;
@@ -43,7 +43,13 @@ function unlock() {
     ac = new Ctx();
     master = ac.createGain();
     master.gain.value = muted ? 0 : MASTER_VOLUME;
-    master.connect(ac.destination);
+    // 여러 소리가 겹쳐도 찢어지지 않게 압축기를 거친다
+    const comp = ac.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.ratio.value = 4;
+    const makeup = ac.createGain();
+    makeup.gain.value = 1.6;
+    master.connect(comp).connect(makeup).connect(ac.destination);
     noiseBuffer = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
     const data = noiseBuffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -216,7 +222,7 @@ export function updateAudio(state, world, dt) {
   const patrolHere = patrol?.active && /^b[23]/.test(state.mapId);
 
   // 환경음: 지하는 환기 소음이 크고, 순찰 중엔 형광등이 거의 꺼져 웅웅거림 대신 낮은 울림
-  if (state.screen && !['note', 'storage', 'inspect', 'diagnose', 'talk', 'call'].includes(state.screen)) setAmbient(0, 0.01, 150);
+  if (state.screen && !['note', 'storage', 'inspect', 'diagnose', 'talk', 'call', 'map'].includes(state.screen)) setAmbient(0, 0.01, 150);
   else if (patrolHere) setAmbient(0.004, 0.09, 90);
   else if (isUnderground(state.mapId)) setAmbient(0.012, 0.05, 200);
   else if (state.mapId === 'home') setAmbient(0, 0.008, 300);
@@ -227,6 +233,13 @@ export function updateAudio(state, world, dt) {
   if (state.screen && last.menuIndex !== undefined && state.menuIndex !== last.menuIndex) SFX.select();
   last.screen = state.screen;
   last.menuIndex = state.menuIndex;
+
+  // 자전거 벨 (탈 때)
+  if (state.riding && last.riding === false) {
+    tone({ freq: 2100, dur: 0.25, vol: 0.06 });
+    tone({ freq: 2100, dur: 0.3, vol: 0.05, when: 0.18 });
+  }
+  last.riding = !!state.riding;
 
   // 맵 이동 (문 소리)
   if (last.mapId && state.mapId !== last.mapId) SFX.door();
@@ -248,7 +261,14 @@ export function updateAudio(state, world, dt) {
   const walked = state.player.walked;
   if (last.walked !== undefined && walked - last.walked > 0) timers.step += walked - last.walked;
   last.walked = walked;
-  if (timers.step >= 0.9) {
+  if (state.riding) {
+    // 자전거: 발소리 대신 체인 도는 소리
+    if (timers.step >= 2.2) {
+      timers.step = 0;
+      SFX.ratchet();
+      noise({ dur: 0.12, vol: 0.03, freq: 300 });
+    }
+  } else if (timers.step >= 0.9) {
     timers.step = 0;
     SFX.step(isUnderground(state.mapId));
   }

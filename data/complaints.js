@@ -11,8 +11,7 @@
 //   chatter 작업 중 계속 말 걸기 (작업을 끊는다)
 
 export const CALL_HOURS = ['09:00', '20:00']; // 이 시간에만 민원 전화가 온다
-export const CALL_GAP = [120, 200]; // 민원 처리 뒤 다음 전화까지 (게임 분)
-export const FIRST_CALL = [60, 120]; // 출근(08:30) 뒤 첫 전화까지
+// 전화가 오는 순서·간격은 다른 일감과 함께 js/main.js의 JOB_GAP·JOB_WEIGHTS가 정한다
 export const RING_LIMIT = 60; // 이만큼 안 받으면 부재중 (게임 분)
 export const NAG_MINUTES = 120; // 접수하고 이만큼 못 고칠 때마다 독촉 전화
 export const DIFFICULT_CHANCE = 0.45; // 진상 주민일 확률

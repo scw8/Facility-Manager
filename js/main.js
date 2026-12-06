@@ -83,7 +83,8 @@ import { RULES, NOTES, PATROL_START, PATROL_DEADLINE, PATROL_SCORE, FAINT_EFFECT
 import {
   KIND_LABEL,
   isUnitMap,
-  firstCallDelay,
+  canCall,
+  ringComplaint,
   unitName,
   updateComplaints,
   acceptComplaint,
@@ -111,20 +112,25 @@ import {
   COLOR,
 } from './render/hud.js';
 import { drawScreenGraphics, drawScreenText } from './render/screens.js';
+import { drawSiteMap, drawSiteMapText, floorOf, SITE_FLOORS } from './render/sitemap.js';
 
 const MOVE_SPEED = 2.6; // 칸/초
+const BIKE_SPEED = 6.0; // 자전거 (지하 주차장에서만)
+const BIKE_TURN = 1.15; // 자전거 회전 배율
+const BIKE_FATIGUE = 0.3; // 걸을 때보다 피로가 덜 쌓이는 배율
+const isRideMap = (mapId) => /^b\d/.test(mapId);
 const TURN_SPEED = 2.2; // 라디안/초
 const PLAYER_RADIUS = 0.25;
 const MAX_FRAME_SECONDS = 0.05; // 탭 전환 등으로 프레임이 튀어도 벽을 뚫지 않게 제한
 
-const INITIAL_FAULTS = 2;
-// 고장을 전부 처리한 뒤 새 고장까지 걸리는 게임 시간(분) [초기값]
-const NEXT_FAULT_MINUTES = 40;
-const NEXT_FAULT_MINUTES_NIGHT = 120; // 22:00~06:00
-// 배관 누수는 분전반 고장과 따로, 근무 중 틈틈이 터진다 [초기값]
-const LEAK_MINUTES = [60, 150]; // 다음 누수까지 (낮) 최소~최대
-const LEAK_MINUTES_NIGHT = [180, 300];
-const MAX_LEAKS = 2; // 동시에 있을 수 있는 누수 수
+const INITIAL_FAULTS = 1;
+// 일감(분전반 누전·배관 누수·세대 민원)은 한 번에 하나씩 온다.
+// 하나를 끝내면 이만큼(게임 분) 쉰 뒤 다음 일감이 생긴다 [초기값]
+const JOB_GAP = [20, 45];
+const JOB_GAP_NIGHT = [90, 150]; // 22:00~06:00
+const FIRST_JOB = [15, 30]; // 출근 뒤 첫 일감까지
+// 어떤 일감이 올지 (민원은 전화 받는 시간에만)
+const JOB_WEIGHTS = { panel: 4, leak: 3, complaint: 4 };
 const FAST_REPAIR_MINUTES = 60; // 이 안에 고치면 평판 가산
 const NEGLECT_MINUTES = 120; // 고장을 이만큼 방치할 때마다 평판 감점
 const AUTOSAVE_SECONDS = 5;
@@ -153,8 +159,9 @@ const state = {
   patrol: createPatrol(), // 자정 당직 순찰
   note: null, // 읽고 있는 쪽지 id ('rules'는 당직 시 주의사항)
   complaint: null, // 세대 민원 (js/systems/complaints.js)
-  nextCallTimer: 0, // 다음 민원 전화까지 (게임 분)
   talk: null, // 주민 대화 { node, index }
+  riding: false, // 자전거를 타고 있는지
+  mapFloor: 0, // 지도(Tab)에서 보고 있는 층
   bag: createBag(), // 아이템 슬롯
   money: START_MONEY,
   owned: [], // 상점에서 산 장비 id
@@ -164,7 +171,7 @@ const state = {
   // 게임을 멈추고 띄우는 화면:
   // 'intro' 시작 설명·도움말 | 'tip' 처음 안내 | 'wake' 기상 시각 | 'inspect' 검침 | 'storage' 공구실 | 'shop' 상점
   // 'report' 업무일지 | 'offday' 휴무일 | 'collapse' 쓰러짐 | 'fired' 해고 | 'note' 쪽지 | 'faint' 순찰 중 기절
-  // 'call' 민원 전화 | 'diagnose' 세대 설비 진단 | 'talk' 주민 대화
+  // 'call' 민원 전화 | 'diagnose' 세대 설비 진단 | 'talk' 주민 대화 | 'map' 단지 지도
   screen: 'intro',
   screenReturn: 'wake', // 설명·안내 화면을 닫으면 돌아갈 화면 (null이면 게임으로)
   introPage: 0,
@@ -175,8 +182,7 @@ const state = {
   menuIndex: 0, // 선택지 화면에서 고른 줄
   work: null, // 진행 중인 작업 게이지
   time: 0,
-  nextFaultTimer: 0, // 게임 분
-  nextLeakTimer: 0, // 게임 분
+  nextJobTimer: 0, // 다음 일감까지 (게임 분). 일감이 남아 있는 동안은 줄지 않는다
   lastRepaired: null,
   prompt: null,
   transition: null,
@@ -220,16 +226,15 @@ function showMessage(text, color = COLOR.INFO, seconds = 2.5) {
   effects.messageTimer = seconds;
 }
 
-const panelFaultCount = () => world.faults().filter((f) => f.type === 'panel').length;
 
-function nextLeakDelay() {
-  const [min, max] = isBetween(state.clock, '22:00', '06:00') ? LEAK_MINUTES_NIGHT : LEAK_MINUTES;
-  return min + Math.random() * (max - min);
+const randomIn = ([min, max]) => min + Math.random() * (max - min);
+
+function nextJobDelay() {
+  return randomIn(isBetween(state.clock, '22:00', '06:00') ? JOB_GAP_NIGHT : JOB_GAP);
 }
 
-function nextFaultDelay() {
-  return isBetween(state.clock, '22:00', '06:00') ? NEXT_FAULT_MINUTES_NIGHT : NEXT_FAULT_MINUTES;
-}
+// 처리할 일감이 남아 있는지 (검침 누수·순찰은 시간표 일이라 따로 센다)
+const hasJob = () => world.faults().length > 0 || !!state.complaint;
 
 // 상호작용 오브젝트가 게임에 영향을 줄 때 쓰는 창구
 const game = {
@@ -310,14 +315,16 @@ const game = {
     applyEffect(stats, EFFECTS.repair);
     const waited = absoluteMinutes(state.clock) - panel.faultSince;
     applyEffect(stats, waited <= FAST_REPAIR_MINUTES ? EFFECTS.repairFast : EFFECTS.repairSlow);
-    // 분전반이 하나도 고장 나 있지 않으면 다음 누전을 예약한다
-    if (panelFaultCount() === 0 && state.nextFaultTimer <= 0) state.nextFaultTimer = nextFaultDelay();
   },
 };
 
 function switchMap(mapId, spawn) {
   state.mapId = mapId;
   Object.assign(state.player, spawn);
+  if (state.riding && !isRideMap(mapId)) {
+    state.riding = false;
+    showMessage('자전거는 주차장에 세워 두었다 (지하에서 B로 다시 타기)');
+  }
   const c = state.complaint;
   if (c?.status === 'done' && !isUnitMap(mapId)) state.complaint = null;
   if (c && mapId === c.mapId && !c.greeted) {
@@ -456,13 +463,11 @@ function commute() {
     panel.faultSince = now;
     panel.lastPenalty = now;
   }
-  if (panelFaultCount() === 0) state.nextFaultTimer = NEXT_FAULT_MINUTES;
-  state.nextLeakTimer = nextLeakDelay();
+  state.nextJobTimer = randomIn(FIRST_JOB);
 
   state.patrol = createPatrol();
   state.complaint = null;
   state.talk = null;
-  state.nextCallTimer = firstCallDelay();
   state.inspection = createInspection(world, state.clock.day);
   applyInspectionToWorld(state.inspection, world);
 
@@ -594,7 +599,7 @@ function closeScreen() {
   if (state.screen === 'storage') state.screen = null;
   else if (state.screen === 'shop') openScreen('offday');
   else if (state.screen === 'intro' || state.screen === 'tip') closeGuide();
-  else if (state.screen === 'note' || state.screen === 'diagnose') state.screen = null;
+  else if (state.screen === 'note' || state.screen === 'diagnose' || state.screen === 'map') state.screen = null;
 }
 
 // ----- 세대 민원 화면 -----
@@ -681,6 +686,9 @@ function advanceScreen() {
       return;
     case 'faint':
       wakeFromFaint();
+      return;
+    case 'map':
+      state.screen = null;
       return;
     case 'call':
       acceptComplaint(state);
@@ -949,8 +957,8 @@ function screenContent(kind) {
   if (kind === 'call') {
     const c = state.complaint;
     return {
-      title: '민원 전화',
-      subtitle: `따르릉… · ${formatTime(clock.minutes)}`,
+      title: hasItem(state, 'radio') && state.mapId !== 'office' ? '무전 · 민원 접수' : '민원 전화',
+      subtitle: hasItem(state, 'radio') && state.mapId !== 'office' ? `치지직… 사무실에서 돌려 준 전화 · ${formatTime(clock.minutes)}` : `따르릉… · ${formatTime(clock.minutes)}`,
       lines: [
         { text: `"여보세요, ${unitName(c)}인데요."`, size: 7 },
         { text: `"${c.symptom}"`, size: 7 },
@@ -1091,10 +1099,40 @@ function screenContent(kind) {
 
 const input = setupInput({
   onMenu(e) {
+    if (state.screen === 'map') {
+      const n = SITE_FLOORS.length;
+      if (e.pick !== undefined) state.mapFloor = e.pick < n ? e.pick : state.mapFloor;
+      else state.mapFloor = (state.mapFloor + e.move + n) % n;
+      return;
+    }
     if (state.screen) moveMenu(e);
     else if (e.pick !== undefined) selectSlot(state, e.pick);
   },
   onHelp: openHelp,
+  onMap() {
+    if (state.screen === 'map') {
+      state.screen = null;
+      return;
+    }
+    if (state.screen || state.transition || isSkipping(state.clock)) return;
+    state.mapFloor = floorOf(state.mapId);
+    state.work = null;
+    state.screen = 'map';
+  },
+  onBike() {
+    if (state.screen) return;
+    if (state.riding) {
+      state.riding = false;
+      showMessage('자전거에서 내렸다');
+    } else if (!isRideMap(state.mapId)) {
+      showMessage('자전거는 지하 주차장에서만 탈 수 있다');
+    } else if (state.patrol?.event?.type === 'blackout') {
+      showMessage('…움직이면 안 된다', COLOR.ALERT);
+    } else {
+      state.riding = true;
+      showMessage('자전거를 탔다! (B 내리기)');
+    }
+  },
   onBack: closeScreen,
   onMute() {
     toggleMute();
@@ -1148,13 +1186,14 @@ function updatePlayer(dt) {
   const map = currentMap();
 
   const turn = Number(input.right) - Number(input.left);
-  player.angle += turn * TURN_SPEED * dt;
+  player.angle += turn * TURN_SPEED * (state.riding ? BIKE_TURN : 1) * dt;
 
   const move = Number(input.forward) - Number(input.back);
   if (move === 0) return;
 
-  const stepX = Math.cos(player.angle) * move * MOVE_SPEED * dt;
-  const stepY = Math.sin(player.angle) * move * MOVE_SPEED * dt;
+  const speed = state.riding ? (move > 0 ? BIKE_SPEED : MOVE_SPEED * 0.5) : MOVE_SPEED;
+  const stepX = Math.cos(player.angle) * move * speed * dt;
+  const stepY = Math.sin(player.angle) * move * speed * dt;
   const startX = player.x;
   const startY = player.y;
 
@@ -1165,7 +1204,7 @@ function updatePlayer(dt) {
   // 실제로 움직인 거리만 피로도에 반영한다 (벽에 비비는 동안은 오르지 않음)
   const moved = Math.hypot(player.x - startX, player.y - startY);
   player.walked += moved;
-  addWalkFatigue(state.stats, moved * (owns(state, 'boots') ? 0.5 : 1));
+  addWalkFatigue(state.stats, moved * (state.riding ? BIKE_FATIGUE : owns(state, 'boots') ? 0.5 : 1));
 }
 
 // ----- 고장 -----
@@ -1182,18 +1221,12 @@ function updateFaults(minutes) {
     }
   };
 
-  if (state.nextFaultTimer > 0) {
-    state.nextFaultTimer -= minutes;
-    const panel = state.nextFaultTimer <= 0 && world.spawnFault(state.lastRepaired, now);
-    if (panel) alert(`${world.mapNameOf(panel)} 분전반 누전 발생!`);
-  }
-
-  state.nextLeakTimer -= minutes;
-  if (state.nextLeakTimer <= 0) {
-    state.nextLeakTimer = nextLeakDelay();
-    const leaks = world.faults().filter((f) => f.type === 'leak').length;
-    const leak = leaks < MAX_LEAKS && world.spawnLeak(now);
-    if (leak) alert(`${world.mapNameOf(leak)} 배관 누수 발생!`);
+  // 일감이 남아 있으면 다음 일감은 기다린다. 다 끝내면 그때부터 다음 일감까지 센다
+  if (hasJob()) {
+    state.nextJobTimer = Math.max(state.nextJobTimer, nextJobDelay());
+  } else {
+    state.nextJobTimer -= minutes;
+    if (state.nextJobTimer <= 0) spawnJob(now, alert);
   }
 
   // 오래 방치된 고장은 평판을 깎는다
@@ -1204,6 +1237,22 @@ function updateFaults(minutes) {
       state.shift.neglected += 1;
       showMessage('방치된 고장 때문에 평판이 떨어졌습니다', COLOR.ALERT);
     }
+  }
+}
+
+function spawnJob(now, alert) {
+  const kinds = Object.entries(JOB_WEIGHTS).filter(([kind]) => kind !== 'complaint' || canCall(state));
+  let roll = Math.random() * kinds.reduce((sum, [, w]) => sum + w, 0);
+  const [kind] = kinds.find(([, w]) => (roll -= w) < 0) ?? kinds[0];
+  if (kind === 'complaint') {
+    ringComplaint(state, now);
+    alert(hasItem(state, 'radio') ? '무전: 민원 전화가 들어왔습니다' : '사무실 민원 전화가 울린다!');
+  } else if (kind === 'leak') {
+    const leak = world.spawnLeak(now);
+    if (leak) alert(`${world.mapNameOf(leak)} 배관 누수 발생!`);
+  } else {
+    const panel = world.spawnFault(state.lastRepaired, now);
+    if (panel) alert(`${world.mapNameOf(panel)} 분전반 누전 발생!`);
   }
 }
 
@@ -1297,6 +1346,11 @@ function update(dt) {
     updateFaults(elapsed);
     updateComplaints(state, elapsed, complaintApi);
   }
+  // 무전기를 챙겼으면 민원 전화를 그 자리에서 받는다
+  if (state.complaint?.status === 'ringing' && hasItem(state, 'radio') && !state.transition && !state.work && !isSkipping(clock)) {
+    openScreen('call');
+    return;
+  }
   if (!state.transition && !isSkipping(clock) && chatterDue(state, dt) && startTalk(state, 'chatter')) {
     if (state.work) showMessage('작업이 끊겼다');
     state.work = null;
@@ -1347,7 +1401,11 @@ function draw() {
   const map = currentMap();
   renderer.drawWorld(map, state.player, state.time, worldMood());
   drawHudGraphics(viewCtx, state, map);
-  if (state.screen) {
+  if (state.screen === 'map') {
+    drawSiteMap(viewCtx, world, state, state.mapFloor, state.time);
+    textLayer.clear();
+    drawSiteMapText(textLayer, world, state, state.mapFloor);
+  } else if (state.screen) {
     const content = screenContent(state.screen);
     drawScreenGraphics(viewCtx, content);
     textLayer.clear();
@@ -1396,10 +1454,7 @@ if (loadGame(state, world)) {
     state.mapId = 'office';
     Object.assign(state.player, world.getMap('office').spawn);
   }
-  // 고장이 하나도 없고 다음 고장 예약도 없으면 일거리가 끊기므로 다시 예약한다
-  if (panelFaultCount() === 0 && state.nextFaultTimer <= 0) {
-    state.nextFaultTimer = nextFaultDelay();
-  }
+  if (state.screen === 'map') state.screen = null;
   if (!state.screen) showMessage('이어서 진행합니다', COLOR.INFO, 3);
 } else {
   // 새 게임: 첫 근무일 아침, 기상 시각을 고르는 화면부터 시작한다

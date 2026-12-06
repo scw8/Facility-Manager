@@ -2,7 +2,7 @@
 // 나중에 서버 저장으로 바꿀 때는 이 파일의 readRaw/writeRaw만 바꾸면 된다.
 
 const SAVE_KEY = 'facility-manager/save';
-const SAVE_VERSION = 11; // 저장 형식이 바뀌면 올린다. 옛 형식은 버리고 새로 시작한다.
+const SAVE_VERSION = 12; // 저장 형식이 바뀌면 올린다. 옛 형식은 버리고 새로 시작한다.
 
 // 저장 공간이 막힌 환경(사생활 보호 모드 등)에서도 게임은 계속 돌아가야 한다
 function readRaw() {
@@ -54,8 +54,8 @@ function snapshot(state, world) {
     patrol: { ...state.patrol, event: null, figure: null },
     note: state.note,
     complaint: state.complaint,
-    nextCallTimer: state.nextCallTimer,
     talk: state.talk,
+    riding: state.riding,
     bag: state.bag,
     money: state.money,
     owned: state.owned,
@@ -70,8 +70,7 @@ function snapshot(state, world) {
     clock: { day: state.clock.day, minutes: state.clock.minutes, speed: state.clock.speed },
     shift: state.shift,
     screen: state.screen,
-    nextFaultTimer: state.nextFaultTimer,
-    nextLeakTimer: state.nextLeakTimer,
+    nextJobTimer: state.nextJobTimer,
     panels,
     leaks: world.saveLeaks(),
   };
@@ -106,8 +105,8 @@ export function loadGame(state, world) {
   if (data.patrol) state.patrol = data.patrol;
   state.note = data.note ?? null;
   state.complaint = data.complaint ?? null;
-  state.nextCallTimer = data.nextCallTimer ?? 60;
   state.talk = data.talk ?? null;
+  state.riding = !!data.riding && /^b\d/.test(data.mapId);
   state.bag = data.bag;
   state.money = data.money;
   state.owned = data.owned;
@@ -122,8 +121,7 @@ export function loadGame(state, world) {
   Object.assign(state.clock, data.clock);
   Object.assign(state.shift, data.shift);
   state.screen = data.screen ?? null;
-  state.nextFaultTimer = data.nextFaultTimer;
-  state.nextLeakTimer = data.nextLeakTimer ?? 60;
+  state.nextJobTimer = data.nextJobTimer ?? 30;
 
   world.loadLeaks(data.leaks);
   for (const [fullKey, [panelState, faultType, since, penalty]] of Object.entries(data.panels || {})) {

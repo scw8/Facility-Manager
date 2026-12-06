@@ -4,7 +4,7 @@ import { ITEMS, TASKS } from '../../data/items.js';
 import { owns } from './economy.js';
 import { withObject } from '../core/korean.js';
 
-const BASE_SLOTS = 6;
+const BASE_SLOTS = 8;
 const BIG_BAG_BONUS = 2;
 
 export function createBag() {

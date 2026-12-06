@@ -10,6 +10,7 @@ export const ITEMS = {
   monkey: { name: '몽키스패너', kind: 'tool' },
   pipewrench: { name: '파이프렌치', kind: 'tool' },
   flashlight: { name: '손전등', kind: 'tool' },
+  radio: { name: '무전기', kind: 'tool' }, // 챙기면 민원 전화를 어디서든 받는다
   ladder: { name: '접이식 사다리', kind: 'tool' },
   teflon: { name: '테프론 테이프', kind: 'tool' }, // 배관 나사산 감는 용도 (한 롤로 여러 번)
   insultape: { name: '배관 보온테이프', kind: 'tool' },
@@ -34,7 +35,7 @@ export const STORAGES = {
   },
   toolbox: {
     name: '공구함',
-    items: ['tester', 'driver', 'gloves', 'monkey', 'teflon', 'insultape', 'nails'],
+    items: ['radio', 'tester', 'driver', 'gloves', 'monkey', 'teflon', 'insultape', 'nails'],
   },
   shelf: {
     name: '자재 선반',

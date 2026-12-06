@@ -9,9 +9,9 @@ export const DAY_MINUTES = 24 * 60;
 export const SHIFT_START = 8 * 60;
 export const SHIFT_END = SHIFT_START + DAY_MINUTES;
 
-// 1배속: 현실 1초 = 게임 30초 (게임 24시간 = 현실 48분, 야간 휴식으로 건너뛰면 더 짧다) [초기값]
-// 2배속: 현실 1초 = 게임 1분. 기다릴 때 쓴다.
-export const MINUTES_PER_SECOND = 0.5;
+// 1배속: 현실 1초 = 게임 24초 (게임 24시간 = 현실 60분, 야간 휴식으로 건너뛰면 더 짧다) [초기값]
+// 2배속: 현실 1초 = 게임 48초. 기다릴 때 쓴다.
+export const MINUTES_PER_SECOND = 0.4;
 export const SPEEDS = [1, 2];
 const SKIP_MINUTES_PER_SECOND = 120; // 시간 건너뛰기 중 속도
 

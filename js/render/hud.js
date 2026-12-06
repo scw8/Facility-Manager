@@ -358,6 +358,29 @@ function drawSlots(ctx, state) {
   });
 }
 
+// 자전거 핸들: 화면 아래를 가로지르는 핸들바와 양손, 가운데 바구니
+function drawHandlebar(ctx, bob) {
+  const dy = Math.round(Math.sin(bob) * 1.5);
+  const y = 158 + dy;
+  ctx.fillStyle = '#1c1e22';
+  ctx.fillRect(140, y + 4, 40, 40); // 바구니 그림자
+  ctx.fillStyle = '#6a6e74';
+  for (let i = 0; i < 6; i++) ctx.fillRect(142 + i * 7, y + 6, 2, 40); // 바구니 철망
+  ctx.fillRect(140, y + 6, 40, 2);
+  ctx.fillStyle = '#9aa0a8';
+  ctx.fillRect(156, y - 2, 8, 10); // 핸들 기둥
+  ctx.fillRect(84, y, 152, 4); // 핸들바
+  ctx.fillRect(80, y - 3, 6, 6);
+  ctx.fillRect(234, y - 3, 6, 6);
+  ctx.fillStyle = '#c0c6ce';
+  ctx.fillRect(84, y, 152, 1);
+  ctx.fillStyle = '#202020';
+  ctx.fillRect(72, y - 4, 14, 8); // 손잡이 고무
+  ctx.fillRect(234, y - 4, 14, 8);
+  drawFist(ctx, 70, y - 8, true);
+  drawFist(ctx, 232, y - 8);
+}
+
 // ----- 전체 HUD -----
 
 export function drawHudGraphics(ctx, state, map) {
@@ -365,7 +388,8 @@ export function drawHudGraphics(ctx, state, map) {
 
   const held = heldItem(state);
   const lift = effects.okTimer > 0 ? 5 : 0;
-  if (held) drawViewModel(ctx, held, player.walked * 3.2, effects.okTimer > 0, lift);
+  if (state.riding) drawHandlebar(ctx, player.walked * 1.2);
+  else if (held) drawViewModel(ctx, held, player.walked * 3.2, effects.okTimer > 0, lift);
   drawSlots(ctx, state);
 
   drawFace(ctx, FACE_X, FACE_Y, effects.smileTimer > 0);

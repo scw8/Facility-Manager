@@ -10,8 +10,6 @@
 
 import {
   CALL_HOURS,
-  CALL_GAP,
-  FIRST_CALL,
   RING_LIMIT,
   NAG_MINUTES,
   DIFFICULT_CHANCE,
@@ -38,7 +36,6 @@ const randInt = (min, max) => Math.floor(rand(min, max + 1));
 export const KIND_LABEL = { heating: '난방 불량', pressure: '수압 저하' };
 export const isUnitMap = (mapId) => mapId.startsWith('unit');
 
-export const firstCallDelay = () => rand(...FIRST_CALL);
 
 export function unitName(c) {
   return `${c.bldg}동 ${c.floor}${String(c.line).padStart(2, '0')}호`;
@@ -74,26 +71,24 @@ export function makeComplaint(now) {
   };
 }
 
-// 게임 시간이 흐를 때: 전화 울리기, 부재중, 독촉. api: { alert(text), note(text) }
+// 민원 전화를 받을 수 있는 시간인지 (일감 순서는 main.js가 정한다)
+export const canCall = (state) => isBetween(state.clock, ...CALL_HOURS);
+
+export function ringComplaint(state, now) {
+  state.complaint = makeComplaint(now);
+}
+
+// 게임 시간이 흐를 때: 부재중, 독촉. api: { alert(text), note(text) }
 export function updateComplaints(state, minutes, api) {
   const now = absoluteMinutes(state.clock);
   const c = state.complaint;
-
-  if (!c) {
-    if (!isBetween(state.clock, ...CALL_HOURS)) return;
-    state.nextCallTimer -= minutes;
-    if (state.nextCallTimer > 0) return;
-    state.complaint = makeComplaint(now);
-    api.alert('사무실 민원 전화가 울린다!');
-    return;
-  }
+  if (!c) return;
 
   if (c.status === 'ringing' && now - c.ringSince >= RING_LIMIT) {
     applyEffect(state.stats, COMPLAINT_SCORE.missed);
     api.note(`민원 전화 부재중 (평판 ${COMPLAINT_SCORE.missed.reputation})`);
     api.alert('민원 전화를 놓쳤다. 주민이 화가 났다');
     state.complaint = null;
-    state.nextCallTimer = rand(...CALL_GAP);
     return;
   }
 
@@ -197,7 +192,6 @@ export function finishComplaint(state) {
   applyEffect(state.stats, { reputation: fast ? COMPLAINT_SCORE.done.reputation : COMPLAINT_SCORE.slow.reputation });
   state.shift.complaints = (state.shift.complaints ?? 0) + 1;
   c.status = 'done';
-  state.nextCallTimer = rand(...CALL_GAP);
   return exp;
 }
 

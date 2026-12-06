@@ -68,7 +68,9 @@ body {
 
 #reset-btn,
 .speed-btn,
-.mute-btn {
+.mute-btn,
+.map-btn,
+.bike-btn {
   margin-left: 12px;
   padding: 1px 8px;
   border: 1px solid #3a423d;
@@ -81,7 +83,9 @@ body {
 
 #reset-btn:hover,
 .speed-btn:hover,
-.mute-btn:hover {
+.mute-btn:hover,
+.map-btn:hover,
+.bike-btn:hover {
   color: #d6ddd8;
 }
 
@@ -162,7 +166,7 @@ body {
 }
 
 .touch-side {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 6px;
 }

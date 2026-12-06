@@ -73,6 +73,7 @@ function b1a() {
   return {
     id: 'b1a',
     name: '지하 1층 A구역',
+    labels: [{ x: 5, y: 20, text: '열교환기실' }], // 지도(Tab)에 적는 실 이름
     tiles: g.rows(),
     spawn: { x: 1.5, y: AISLE_N + 0.5, angle: 0 },
     ...PARKING,
@@ -197,6 +198,12 @@ function b3a() {
   return {
     id: 'b3a',
     name: '지하 3층 기계·전기 구역',
+    labels: [
+      { x: 3, y: 10, text: '저수조' },
+      { x: 11, y: 10, text: '기계실' },
+      { x: 24, y: 10, text: '전기실' },
+      { x: 31, y: 8, text: '발전기실' },
+    ],
     tiles: rows,
     spawn: { x: 18.5, y: 5.5, angle: -Math.PI / 2 },
     theme: { floor: 'parking' },
