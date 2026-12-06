@@ -234,6 +234,7 @@ function nextJobDelay() {
 }
 
 // 처리할 일감이 남아 있는지 (검침 누수·순찰은 시간표 일이라 따로 센다)
+let jobOpen = false; // 지난 프레임에 일감이 남아 있었는지
 const hasJob = () => world.faults().length > 0 || !!state.complaint;
 
 // 상호작용 오브젝트가 게임에 영향을 줄 때 쓰는 창구
@@ -1223,7 +1224,11 @@ function updateFaults(minutes) {
 
   // 일감이 남아 있으면 다음 일감은 기다린다. 다 끝내면 그때부터 다음 일감까지 센다
   if (hasJob()) {
-    state.nextJobTimer = Math.max(state.nextJobTimer, nextJobDelay());
+    jobOpen = true;
+  } else if (jobOpen) {
+    // 방금 일감을 끝냈다: 다음 일감까지 간격을 이때 한 번만 뽑는다
+    jobOpen = false;
+    state.nextJobTimer = nextJobDelay();
   } else {
     state.nextJobTimer -= minutes;
     if (state.nextJobTimer <= 0) spawnJob(now, alert);
