@@ -11,6 +11,12 @@ const NEIGHBORS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 function spawnInFrontOf(map, doorId) {
   const door = [...map.objects.values()].find((o) => o.type === 'door' && o.id === doorId);
   if (!door) throw new Error(`맵 ${map.id}: 문 ${doorId}가 없습니다`);
+  return frontOf(map, door);
+}
+
+// 문 앞 바닥에 문을 등지고 서는 위치
+export function frontOf(map, door) {
+  const doorId = door.id ?? `${door.x},${door.y}`;
   // 주차칸보다 차로(일반 바닥) 쪽을 문 앞으로 본다 (코어 모서리의 문)
   const open = NEIGHBORS.filter(([dx, dy]) => map.isWalkable(door.x + dx, door.y + dy));
   const side = open.find(([dx, dy]) => map.tileAt(door.x + dx, door.y + dy) === TILE.FLOOR) ?? open[0];

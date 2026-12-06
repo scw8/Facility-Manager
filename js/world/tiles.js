@@ -24,6 +24,9 @@ export const TILE = {
   RAMP: 20, // 차량 경사로 (문처럼 다른 층으로 이어진다)
   TAG: 21, // 순찰 태그 리더기
   NOTE: 22, // 벽·기둥에 붙은 쪽지 (사무실의 당직 주의사항 포함)
+  MANIFOLD: 23, // 세대 난방 분배기 (주방 싱크대 아래)
+  PRV: 24, // 세대 계량기함 감압밸브
+  PHONE: 25, // 사무실 민원 전화
 };
 
 // 걸어 다닐 수 있고 광선이 통과하는 바닥 타일 (레이캐스터가 많이 부르므로 배열로 조회)
@@ -58,6 +61,9 @@ export const TILE_CHARS = {
   W: TILE.RAMP, // Way
   Q: TILE.TAG,
   N: TILE.NOTE,
+  B: TILE.MANIFOLD, // 분배기
+  J: TILE.PRV, // 감압밸브
+  O: TILE.PHONE,
 };
 
 // 타일 자체가 상호작용 오브젝트인 경우, 맵을 불러올 때 이 모양으로 오브젝트를 만든다
@@ -76,4 +82,7 @@ export const TILE_OBJECTS = {
   [TILE.SHELF]: () => ({ type: 'storage', storage: 'shelf' }),
   [TILE.TAG]: () => ({ type: 'tag', name: '순찰 태그 리더기' }),
   [TILE.NOTE]: () => ({ type: 'note', name: '쪽지' }),
+  [TILE.MANIFOLD]: () => ({ type: 'manifold', name: '난방 분배기' }),
+  [TILE.PRV]: () => ({ type: 'prv', name: '감압밸브' }),
+  [TILE.PHONE]: () => ({ type: 'phone', name: '민원 전화' }),
 };

@@ -728,6 +728,75 @@ function paintFigure(put) {
   put(17, 6, 236, 232, 220);
 }
 
+// 주방 싱크대 아래 난방 분배기: 하부장 문을 열어 둔 모습. 황동 헤더 + 방마다 밸브·구동기
+function paintManifold(put, rect) {
+  paintWallpaper(put, rect);
+  rect(0, 4, TEX_SIZE, 3, 200, 196, 186); // 싱크대 상판
+  rect(1, 7, 30, 21, 40, 34, 30); // 하부장 안쪽
+  rect(3, 11, 26, 3, 180, 140, 60); // 공급 헤더
+  rect(3, 20, 26, 3, 160, 122, 52); // 환수 헤더
+  rect(3, 12, 26, 1, 220, 180, 90);
+  for (let i = 0; i < 4; i++) {
+    const x = 5 + i * 6;
+    rect(x, 8, 3, 3, 230, 236, 240); // 구동기 머리
+    rect(x + 1, 9, 1, 1, i === 2 ? 60 : 90, i === 2 ? 200 : 90, 80);
+    rect(x + 1, 14, 1, 6, 170, 130, 56); // 배관
+    rect(x, 16, 3, 2, 190, 40, 30); // 밸브 손잡이
+  }
+  rect(0, 28, TEX_SIZE, 4, 120, 86, 56);
+}
+
+// 현관 계량기함: 회색 철문을 열면 수도 계량기와 감압밸브, 압력계
+function paintPrv(put, rect) {
+  paintWallpaper(put, rect);
+  rect(5, 3, 22, 24, 150, 152, 150);
+  rect(6, 4, 20, 22, 60, 62, 60);
+  rect(6, 18, 20, 3, 170, 130, 56); // 배관
+  rect(9, 15, 5, 8, 190, 150, 70); // 감압밸브 몸통
+  rect(10, 11, 3, 4, 200, 160, 80); // 조정 나사
+  rect(18, 9, 6, 6, 230, 230, 224); // 압력계
+  rect(20, 11, 3, 1, 30, 30, 30);
+  rect(19, 15, 2, 3, 120, 120, 120);
+  rect(7, 6, 6, 3, 50, 90, 140); // 계량기 표시창
+}
+
+// 사무실 벽 민원 전화: 선반 위 전화기. ringing이면 빨간 불
+function paintPhone(put, rect, ringing) {
+  paintWallpaper(put, rect);
+  rect(4, 18, 24, 3, 120, 90, 60); // 선반
+  rect(8, 12, 16, 6, 210, 204, 186); // 본체
+  rect(7, 9, 18, 3, 196, 190, 170); // 수화기
+  rect(7, 9, 3, 4, 196, 190, 170);
+  rect(22, 9, 3, 4, 196, 190, 170);
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) rect(11 + i * 3, 13 + j * 2, 2, 1, 90, 90, 96);
+  rect(21, 13, 2, 2, ringing ? 255 : 90, ringing ? 50 : 40, ringing ? 40 : 40);
+  rect(4, 22, 24, 6, 236, 236, 228); // 민원 접수 메모
+  rect(6, 24, 14, 1, 90, 90, 100);
+}
+
+// 세대 주민 (투명 배경). shirt: 윗옷 색, face: 얼굴 색
+function paintResident(put, rect, shirt, face) {
+  const hair = [40, 34, 30];
+  for (let y = 3; y < 11; y++) {
+    for (let x = 12; x < 20; x++) {
+      const dx = x - 15.5;
+      const dy = y - 7;
+      if (dx * dx + dy * dy * 1.2 < 15) put(x, y, ...(y < 6 ? hair : face));
+    }
+  }
+  put(14, 7, 30, 26, 24);
+  put(17, 7, 30, 26, 24);
+  rect(14, 9, 4, 1, face[0] - 50, face[1] - 50, face[2] - 50);
+  for (let y = 11; y < 24; y++) {
+    const half = y < 13 ? 4 + (y - 11) : 6;
+    for (let x = 16 - half; x < 16 + half; x++) put(x, y, ...shirt);
+  }
+  rect(10, 13, 2, 9, ...shirt); // 팔
+  rect(20, 13, 2, 9, ...shirt);
+  rect(13, 24, 6, 8, 70, 70, 84); // 바지
+  rect(15, 26, 1, 6, 50, 50, 60);
+}
+
 const LAMP_RED_ON = [255, 40, 30];
 const LAMP_OFF = [70, 74, 70];
 const LAMP_GREEN = [60, 255, 110];
@@ -780,6 +849,12 @@ export const TEXTURES = {
   rulesSheet: createTexture(paintRulesSheet, WEAR.wallpaper),
   elevatorOpen: createTexture(paintElevatorOpen, WEAR.panel),
   figure: createTexture(paintFigure),
+  [TILE.MANIFOLD]: [createTexture(paintManifold, WEAR.device)],
+  [TILE.PRV]: [createTexture(paintPrv, WEAR.device)],
+  [TILE.PHONE]: [createTexture((p, r) => paintPhone(p, r, false), WEAR.wallpaper)],
+  phoneRinging: createTexture((p, r) => paintPhone(p, r, true), WEAR.wallpaper),
+  resident: createTexture((p, r) => paintResident(p, r, [96, 130, 150], [196, 160, 130])),
+  residentAngry: createTexture((p, r) => paintResident(p, r, [150, 60, 60], [200, 130, 110])),
   wood: createVariants(paintWood, WEAR.wood),
   wallpaper: createVariants(paintWallpaper, WEAR.wallpaper),
   ceiling: createVariants(paintCeiling, WEAR.ceiling),

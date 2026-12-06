@@ -142,6 +142,7 @@ export function createRenderer(ctx) {
       if (status === 'done') return TEXTURES.tagDone;
       return TEXTURES[TILE.TAG][0];
     }
+    if (hit.tile === TILE.PHONE && mood.phoneRinging && blinkOn) return TEXTURES.phoneRinging;
     if (hit.tile === TILE.NOTE && map.objectAt(hit.cellX, hit.cellY)?.note === 'rules') return TEXTURES.rulesSheet;
     if (hit.tile === TILE.ELEVATOR && map.objectAt(hit.cellX, hit.cellY)?.open) return TEXTURES.elevatorOpen;
     if (hit.tile === TILE.PIT && map.objectAt(hit.cellX, hit.cellY).leaking) {
@@ -242,7 +243,7 @@ export function createRenderer(ctx) {
   }
 
   return {
-    // mood: { patrol, flashlight, blackout, sprites: [{ x, y, texture }], tagStatus(obj) }
+    // mood: { patrol, flashlight, blackout, sprites: [{ x, y, texture }], tagStatus(obj), phoneRinging }
     drawWorld(map, player, time, mood = {}) {
       // 형광등이 지직거릴 때 건물 전체가 잠깐 어두워지는 B급 연출
       const flickerCycle = time % (mood.patrol ? 5 : 11);

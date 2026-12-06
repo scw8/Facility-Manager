@@ -46,7 +46,6 @@ export const STORAGES = {
 //   main: 손에 들고 있어야 하는 아이템 (숫자키로 고른다). null이면 무엇을 들어도 된다
 //   needs: 가방(아이템 슬롯)에 있어야 하는 아이템
 //   consumes: 작업을 마치면 없어지는 부품
-// Phase 6 민원(형광등·감압밸브·난방·화재감지기)도 여기에 추가한다.
 export const TASKS = {
   short: {
     label: '누전 수리',
@@ -59,6 +58,31 @@ export const TASKS = {
     main: 'pipewrench',
     needs: ['pipewrench', 'monkey', 'teflon', 'insultape', 'pipe'],
     consumes: ['pipe'],
+  },
+  // ----- 세대 민원 -----
+  valveOpen: {
+    label: '난방 밸브 열기',
+    main: 'monkey',
+    needs: ['monkey'],
+    consumes: [],
+  },
+  actuatorReplace: {
+    label: '난방 구동기 교체',
+    main: 'driver',
+    needs: ['driver', 'actuator'],
+    consumes: ['actuator'],
+  },
+  airBleed: {
+    label: '난방 배관 에어 빼기',
+    main: 'monkey',
+    needs: ['monkey'],
+    consumes: [],
+  },
+  prvReplace: {
+    label: '감압밸브 교체',
+    main: 'pipewrench',
+    needs: ['pipewrench', 'monkey', 'teflon', 'prv'],
+    consumes: ['prv'],
   },
   pitCheck: {
     label: '비트 점검',

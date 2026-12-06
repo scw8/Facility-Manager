@@ -30,6 +30,9 @@ const TILE_COLORS = {
   [TILE.RAMP]: '#e0b030',
   [TILE.TAG]: '#30e070',
   [TILE.NOTE]: '#e8e0c0',
+  [TILE.MANIFOLD]: '#e0a040',
+  [TILE.PRV]: '#e0a040',
+  [TILE.PHONE]: '#f06060',
 };
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));

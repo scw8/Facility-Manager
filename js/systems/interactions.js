@@ -8,6 +8,7 @@
 import { PANEL_STATE } from '../world/world.js';
 import { isFloorTile } from '../world/tiles.js';
 import { tagStatus } from './patrol.js';
+import { activeHere, repairJob, unitName } from './complaints.js';
 import { completeRepair } from './progress.js';
 import { applyEffect, EFFECTS } from './stats.js';
 import { isBetween, skipFor, skipUntil } from '../core/clock.js';
@@ -37,6 +38,7 @@ const INTERACT_RANGE = 1.8; // 칸
 const OK_SECONDS = 1.2;
 const SMILE_SECONDS = 1.5;
 
+const COMPLAINT_REPAIR_SECONDS = 3.5; // 세대 설비 수리
 const REPAIR_SECONDS = 2.5; // 누전 수리에 E를 누르고 있어야 하는 시간 (정상 컨디션 기준)
 const MEAL_MINUTES = 20;
 const SHOWER_MINUTES = 15;
@@ -96,6 +98,45 @@ const inspectionPoint = {
   },
 };
 
+// 세대 설비(난방 분배기·감압밸브): 먼저 살펴서 원인을 고르고, 맞히면 누르고 있어 고친다
+function complaintPoint(kind, normalText) {
+  const mine = (state) => {
+    const c = activeHere(state);
+    return c && c.kind === kind && !c.fixed ? c : null;
+  };
+  return {
+    prompt(obj, state) {
+      const c = mine(state);
+      if (!c) return normalText;
+      if (c.diagnosed) return `${KEY_HINT}누르고 있으면 ${repairJob(c).label.replace(' 중', '')}`;
+      return `${KEY_HINT}${obj.name} 살펴보기`;
+    },
+    interact(obj, game) {
+      const c = mine(game.state);
+      if (!c) {
+        game.showMessage(normalText);
+        return;
+      }
+      if (!c.diagnosed) {
+        game.openDiagnose();
+        return;
+      }
+      const job = repairJob(c);
+      if (!ready(game, job.task)) return;
+      game.startWork({
+        target: obj,
+        seconds: COMPLAINT_REPAIR_SECONDS,
+        label: job.label,
+        onComplete: () => {
+          consumeTask(game.state, job.task);
+          game.showMessage(job.done, COLOR.GOOD, 3);
+          game.onComplaintFixed();
+        },
+      });
+    },
+  };
+}
+
 function currentMeal(clock) {
   if (isBetween(clock, '12:00', '13:00')) return 'lunch';
   if (isBetween(clock, '18:00', '19:00')) return 'dinner';
@@ -141,6 +182,7 @@ const HANDLERS = {
   door: {
     prompt(door) {
       if (door.commute) return `${KEY_HINT}출근하기 → 사무실 (${COMMUTE_MINUTES}분)`;
+      if (door.lift) return `${KEY_HINT}${door.label} 타기`;
       if (door.to && door.label) return `${KEY_HINT}${door.label} → ${withDirection(door.toName)} 이동`;
       if (door.to) return `${KEY_HINT}${withDirection(door.toName)} 이동`;
       return `${door.label || '문'} · 잠김`;
@@ -149,6 +191,10 @@ const HANDLERS = {
     interact(door, game) {
       if (door.commute) {
         game.commute();
+        return;
+      }
+      if (door.lift) {
+        game.rideLift(door);
         return;
       }
       if (!door.to) {
@@ -276,6 +322,19 @@ const HANDLERS = {
       game.openNote(note.note);
     },
   },
+
+  phone: {
+    prompt(_phone, state) {
+      const c = state.complaint;
+      if (c?.status === 'ringing') return `${KEY_HINT}전화 받기 (따르릉!)`;
+      if (c?.status === 'accepted') return `민원 전화 · 접수: ${unitName(c)}`;
+      return '민원 전화 · 조용하다';
+    },
+    interact: (_phone, game) => game.answerPhone(),
+  },
+
+  manifold: complaintPoint('heating', '난방 분배기 · 모든 방 배관이 따뜻하다'),
+  prv: complaintPoint('pressure', '감압밸브 · 2차측 2.5bar 정상'),
 
   bed: {
     prompt: (_bed, state) =>

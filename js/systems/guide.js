@@ -4,6 +4,8 @@ import { isBetween, shiftMinute } from '../core/clock.js';
 import { checkTask, hasItem } from './inventory.js';
 import { progressCount } from './inspection.js';
 import { patrolCount } from './patrol.js';
+import { unitName, KIND_LABEL, repairJob } from './complaints.js';
+import { TASKS, ITEMS } from '../../data/items.js';
 import { PATROL_TAGS } from '../../data/patrol.js';
 
 const TOUCH = window.matchMedia('(pointer: coarse)').matches;
@@ -70,6 +72,7 @@ export const TIPS = {
       '먼저 공구실에서 테스터기·드라이버·절연장갑을 챙기자.',
       '고장 난 분전반은 미니맵에서 빨갛게 깜빡인다.',
       '자정에는 지하 2·3층 순찰. 왼쪽 위 방 벽의 주의사항을 읽어 둘 것.',
+      '아래쪽 벽 전화가 울리면 세대 민원. 받아서 접수하자.',
     ],
   },
   inspection: {
@@ -81,6 +84,17 @@ export const TIPS = {
       '수치를 기준과 비교해 정상·이상을 고른다. (비트는 손전등 필요)',
       '누수를 찾으면 배관 교체 공구를 챙겨 와서 교체한다.',
       '결과는 퇴근 때 업무일지에서 채점된다. 마감 22:00.',
+    ],
+  },
+  complaint: {
+    title: '세대 민원',
+    lines: [
+      '민원 세대 동의 엘리베이터(지하 1층 코어)를 타고 올라간다.',
+      '난방 불량: 주방 싱크대 아래 난방 분배기를 살펴 원인을 고른다.',
+      '  밸브 잠김 → 몽키 · 구동기 고장 → 드라이버+구동기 · 공기 → 몽키',
+      '수압 저하: 현관 계량기함 감압밸브 → 파이프렌치·몽키·테프론·감압밸브',
+      '주민 중에는 진상도 있다. 대답을 골라 응대하자.',
+      '전화를 60분 안 받거나 오래 못 고치면 평판이 떨어진다.',
     ],
   },
   offday: {
@@ -110,6 +124,9 @@ export function currentObjective(state, world) {
     return `자정 순찰 ${patrolCount(state)}/${PATROL_TAGS} — 지하 2·3층 태그 리더기${lamp}`;
   }
 
+  const c = state.complaint;
+  if (c?.status === 'ringing') return '사무실 민원 전화가 울린다! (아래쪽 벽 전화)';
+
   const inspection = state.inspection;
   if (inspection && !inspection.done && isBetween(clock, '19:00', '22:00')) {
     const { judged, total } = progressCount(inspection);
@@ -123,6 +140,21 @@ export function currentObjective(state, world) {
 
   const meal = isBetween(clock, '12:00', '13:00') ? 'lunch' : isBetween(clock, '18:00', '19:00') ? 'dinner' : null;
   if (meal && !state.shift.meals.includes(meal)) return '식사 시간 — 서쪽 문 구내식당';
+
+  if (c?.status === 'done') return '민원 처리 완료 — 현관문으로 나가자';
+  if (c?.status === 'accepted') {
+    const where = `${unitName(c)} ${KIND_LABEL[c.kind]}`;
+    if (state.mapId !== c.mapId) {
+      const need = c.kind === 'pressure' ? TASKS.prvReplace.needs : null;
+      const missing = need?.filter((id) => !hasItem(state, id)).map((id) => ITEMS[id].name);
+      const tools = missing?.length ? ` · ${missing.join('·')} 챙기기` : '';
+      return `민원: ${where} — 지하 1층 ${c.bldg}동 엘리베이터${tools}`;
+    }
+    if (!c.diagnosed) return `민원: ${c.kind === 'heating' ? '주방 싱크대 아래 난방 분배기' : '현관 계량기함 감압밸브'} 살펴보기`;
+    const problem = checkTask(state, repairJob(c).task);
+    if (problem) return `민원: ${problem}`;
+    return `민원: ${repairJob(c).label.replace(' 중', '')} (누르고 있기)`;
+  }
 
   const faults = world.faults();
   if (faults.some((f) => f.type === 'leak')) {

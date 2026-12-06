@@ -1,7 +1,7 @@
 // 게임 시작점: 상태 생성, 저장 불러오기, 근무 흐름, 플레이어 이동, 게임 루프.
 
 import { START_MAP_ID } from '../data/maps/index.js';
-import { createWorld } from './world/world.js';
+import { createWorld, frontOf } from './world/world.js';
 import { setupInput } from './core/input.js';
 import { beginTransition, updateTransition } from './core/transition.js';
 import { saveGame, loadGame, clearSave } from './core/save.js';
@@ -13,6 +13,7 @@ import {
   isBetween,
   skipUntil,
   cancelSkip,
+  skipFor,
   absoluteMinutes,
   formatDate,
   formatTime,
@@ -79,6 +80,25 @@ import {
   allTags,
 } from './systems/patrol.js';
 import { RULES, NOTES, PATROL_START, PATROL_DEADLINE, PATROL_SCORE, FAINT_EFFECT } from '../data/patrol.js';
+import {
+  KIND_LABEL,
+  isUnitMap,
+  firstCallDelay,
+  unitName,
+  updateComplaints,
+  acceptComplaint,
+  prepareUnit,
+  activeHere,
+  diagnosis,
+  repairJob,
+  talkScene,
+  startTalk,
+  chatterDue,
+  finishComplaint,
+  unfinishedPenalty,
+  RESIDENTS,
+  COMPLAINT_SCORE,
+} from './systems/complaints.js';
 import { withDirection } from './core/korean.js';
 import { createRenderer } from './render/renderer.js';
 import { updateAudio, toggleMute, isMuted } from './core/audio.js';
@@ -132,6 +152,9 @@ const state = {
   inspecting: null, // 검침 화면에서 보고 있는 지점 key
   patrol: createPatrol(), // 자정 당직 순찰
   note: null, // 읽고 있는 쪽지 id ('rules'는 당직 시 주의사항)
+  complaint: null, // 세대 민원 (js/systems/complaints.js)
+  nextCallTimer: 0, // 다음 민원 전화까지 (게임 분)
+  talk: null, // 주민 대화 { node, index }
   bag: createBag(), // 아이템 슬롯
   money: START_MONEY,
   owned: [], // 상점에서 산 장비 id
@@ -141,6 +164,7 @@ const state = {
   // 게임을 멈추고 띄우는 화면:
   // 'intro' 시작 설명·도움말 | 'tip' 처음 안내 | 'wake' 기상 시각 | 'inspect' 검침 | 'storage' 공구실 | 'shop' 상점
   // 'report' 업무일지 | 'offday' 휴무일 | 'collapse' 쓰러짐 | 'fired' 해고 | 'note' 쪽지 | 'faint' 순찰 중 기절
+  // 'call' 민원 전화 | 'diagnose' 세대 설비 진단 | 'talk' 주민 대화
   screen: 'intro',
   screenReturn: 'wake', // 설명·안내 화면을 닫으면 돌아갈 화면 (null이면 게임으로)
   introPage: 0,
@@ -182,6 +206,7 @@ function createShiftLog() {
     ending: null, // 쓰러졌다면 'fatigue' | 'hunger' | 'burnout'
     inspection: null, // 퇴근 때 매긴 검침 결과
     pay: 0, // 이번 근무에 받은 월급 (월급날만)
+    complaints: 0, // 처리한 세대 민원
   };
 }
 state.shift = createShiftLog();
@@ -234,6 +259,46 @@ const game = {
     state.note = id;
     openScreen('note');
   },
+  answerPhone() {
+    const c = state.complaint;
+    if (c?.status === 'ringing') {
+      openScreen('call');
+      return;
+    }
+    if (c?.status === 'accepted') {
+      showMessage(`접수된 민원: ${unitName(c)} ${KIND_LABEL[c.kind]} (${c.bldg}동 엘리베이터)`, COLOR.INFO, 3);
+      return;
+    }
+    showMessage('전화가 조용하다. 민원은 09:00~20:00에 들어온다');
+  },
+  // 동 엘리베이터: 접수한 민원 세대로 올라간다
+  rideLift(door) {
+    const c = state.complaint;
+    if (c?.status !== 'accepted') {
+      showMessage(`${door.label} · 올라갈 일이 없다 (민원을 접수하면 세대로 간다)`);
+      return;
+    }
+    if (c.bldg !== door.lift) {
+      showMessage(`${door.label} · 민원 세대는 ${c.bldg}동이다`);
+      return;
+    }
+    c.from = { mapId: state.mapId, spawn: frontOf(currentMap(), door) };
+    const unit = prepareUnit(world, c);
+    stopActivities();
+    beginTransition(state, unit.id, unit.spawn, `${c.bldg}동 ${c.floor}층 · ${unit.name}`);
+  },
+  openDiagnose() {
+    openScreen('diagnose');
+  },
+  onComplaintFixed() {
+    const c = state.complaint;
+    c.fixed = true;
+    state.shift.repairs += 1;
+    state.progress.repairs += 1;
+    state.effects.okTimer = 1.2;
+    state.effects.smileTimer = 1.5;
+    if (startTalk(state, 'done')) openScreen('talk');
+  },
   openInspection(key) {
     state.inspecting = key;
     openScreen('inspect');
@@ -253,6 +318,12 @@ const game = {
 function switchMap(mapId, spawn) {
   state.mapId = mapId;
   Object.assign(state.player, spawn);
+  const c = state.complaint;
+  if (c?.status === 'done' && !isUnitMap(mapId)) state.complaint = null;
+  if (c && mapId === c.mapId && !c.greeted) {
+    c.greeted = true;
+    if (startTalk(state, 'greet')) openScreen('talk');
+  }
   const patrol = state.patrol;
   if (patrol?.active && patrol.radio && !patrol.radioBroken && mapId === 'office') {
     patrol.radioBroken = true;
@@ -307,6 +378,14 @@ function endShift() {
   finishInspection(true);
   payday();
   const { stats, shift } = state;
+  const unfinished = unfinishedPenalty(state);
+  if (unfinished) shift.notes.push(unfinished);
+  state.complaint = null;
+  if (isUnitMap(state.mapId)) {
+    const office = world.getMap('office');
+    state.mapId = office.id;
+    Object.assign(state.player, office.spawn);
+  }
   if (stats.hygiene <= LIMITS.dirty) {
     applyEffect(stats, EFFECTS.dirtyAtShiftEnd);
     shift.notes.push(`위생 불량으로 동료들의 눈총 (평판 ${EFFECTS.dirtyAtShiftEnd.reputation})`);
@@ -381,6 +460,9 @@ function commute() {
   state.nextLeakTimer = nextLeakDelay();
 
   state.patrol = createPatrol();
+  state.complaint = null;
+  state.talk = null;
+  state.nextCallTimer = firstCallDelay();
   state.inspection = createInspection(world, state.clock.day);
   applyInspectionToWorld(state.inspection, world);
 
@@ -512,7 +594,50 @@ function closeScreen() {
   if (state.screen === 'storage') state.screen = null;
   else if (state.screen === 'shop') openScreen('offday');
   else if (state.screen === 'intro' || state.screen === 'tip') closeGuide();
-  else if (state.screen === 'note') state.screen = null;
+  else if (state.screen === 'note' || state.screen === 'diagnose') state.screen = null;
+}
+
+// ----- 세대 민원 화면 -----
+
+function diagnoseOptions() {
+  return [...diagnosis(state.complaint).options, CLOSE];
+}
+
+function chooseDiagnosis(option) {
+  const c = state.complaint;
+  state.screen = null;
+  if (option === CLOSE) return;
+  if (!option.correct) {
+    c.wrong += 1;
+    applyEffect(state.stats, COMPLAINT_SCORE.wrongGuess);
+    showMessage('아니었다… 단서를 다시 살펴보자', COLOR.ALERT, 3);
+    return;
+  }
+  c.diagnosed = true;
+  showMessage(`원인 확인! 누르고 있으면 ${repairJob(c).label.replace(' 중', '')}`, COLOR.GOOD, 3.5);
+}
+
+function chooseTalk(option) {
+  const { talk } = state;
+  state.talk = null;
+  state.screen = null;
+  if (option.effect) applyEffect(state.stats, option.effect);
+  if (option.minutes) skipFor(state.clock, option.minutes, '주민 응대 중…');
+  if (option.reply) showMessage(option.reply, option.effect?.reputation < 0 ? COLOR.ALERT : COLOR.INFO, 3.5);
+  if (talk.node === 'done') {
+    const exp = finishComplaint(state);
+    const c = state.complaint;
+    setTimeoutMessage(`민원 처리 완료! 경험치 +${exp} · 현관문으로 나가자`);
+    if (c.resident !== 'normal') state.shift.notes.push(`진상 민원 응대: ${unitName(c)} (${RESIDENT_KIND[c.resident]})`);
+  }
+}
+
+const RESIDENT_KIND = { demand: '무리한 요구', threat: '협박', chatter: '수다' };
+
+// 대답 문구가 사라진 뒤 띄울 안내
+let pendingMessage = null;
+function setTimeoutMessage(text) {
+  pendingMessage = text;
 }
 
 // 지금 화면의 선택지 (없으면 null)
@@ -532,6 +657,8 @@ function screenOptions() {
   }
   if (state.screen === 'storage') return [...STORAGES[state.storage].items, CLOSE];
   if (state.screen === 'shop') return [...SHOP_ITEMS, CLOSE];
+  if (state.screen === 'diagnose') return diagnoseOptions();
+  if (state.screen === 'talk') return talkScene(state.complaint, state.talk).options;
   return null;
 }
 
@@ -555,6 +682,18 @@ function advanceScreen() {
     case 'faint':
       wakeFromFaint();
       return;
+    case 'call':
+      acceptComplaint(state);
+      state.screen = null;
+      showMessage(`접수! ${state.complaint.bldg}동 엘리베이터로 ${state.complaint.floor}층 ${unitName(state.complaint)}`, COLOR.INFO, 4);
+      queueTip('complaint');
+      break;
+    case 'diagnose':
+      chooseDiagnosis(options[state.menuIndex]);
+      break;
+    case 'talk':
+      chooseTalk(options[state.menuIndex]);
+      break;
     case 'wake':
       wakeAtHome(options[state.menuIndex]);
       return;
@@ -707,7 +846,7 @@ function screenContent(kind) {
     const repNow = Math.round(stats.reputation);
     const insp = shift.inspection;
     const lines = [
-      { text: `처리 ${shift.repairs}건 · 경험치 +${shift.exp}` },
+      { text: `처리 ${shift.repairs}건 (세대 민원 ${shift.complaints ?? 0}건) · 경험치 +${shift.exp}` },
       { text: rankLine, color: shift.promotion ? '#9a6a00' : undefined, size: shift.promotion ? 8 : 6 },
       {
         text: insp ? `검침: ${insp.total}곳 중 ${insp.correct}곳 정확 판정` : '검침: 기록 없음',
@@ -804,6 +943,46 @@ function screenContent(kind) {
       lines: (NOTES[state.note] ?? ['…']).map((text) => ({ text, size: 8, color: '#3a3040' })),
       action: '그 자리에 둔다',
       closable: true,
+    };
+  }
+
+  if (kind === 'call') {
+    const c = state.complaint;
+    return {
+      title: '민원 전화',
+      subtitle: `따르릉… · ${formatTime(clock.minutes)}`,
+      lines: [
+        { text: `"여보세요, ${unitName(c)}인데요."`, size: 7 },
+        { text: `"${c.symptom}"`, size: 7 },
+        { text: `${KIND_LABEL[c.kind]} · ${c.bldg}동 엘리베이터로 ${c.floor}층`, color: '#5a5648' },
+        { text: c.kind === 'heating' ? '난방: 주방 싱크대 아래 분배기를 본다' : '수압: 현관 계량기함 감압밸브를 본다', color: '#5a5648' },
+      ],
+      action: '민원 접수',
+    };
+  }
+
+  if (kind === 'diagnose') {
+    const d = diagnosis(state.complaint);
+    return {
+      title: d.title,
+      subtitle: `${unitName(state.complaint)} · 원인을 골라 보자`,
+      lines: d.lines.map((text, i) => ({ text, size: 6, color: i === 0 ? undefined : '#3a4a5a' })),
+      options: [...d.options.map((o) => ({ label: o.label })), { label: '닫기' }],
+      selected: state.menuIndex,
+      closable: true,
+    };
+  }
+
+  if (kind === 'talk') {
+    const c = state.complaint;
+    const scene = talkScene(c, state.talk);
+    const mood = { normal: '', demand: '팔짱을 끼고 있다', threat: '언성이 높다', chatter: '말이 많다' }[c.resident];
+    return {
+      title: `${unitName(c)} ${RESIDENTS[c.resident].label}`,
+      subtitle: mood || formatTime(clock.minutes),
+      lines: scene.lines.map((text) => ({ text: `"${text}"`, size: 7 })),
+      options: scene.options.map((o) => ({ label: o.label, desc: o.desc ?? '' })),
+      selected: state.menuIndex,
     };
   }
 
@@ -925,7 +1104,6 @@ const input = setupInput({
   onSpeed() {
     const speed = toggleSpeed(state.clock);
     syncSpeedButtons();
-syncMuteButtons();
     showMessage(speed === 1 ? '1배속: 평소 속도' : '2배속: 시간이 두 배로 흐른다');
   },
   onWheel(delta) {
@@ -1041,6 +1219,15 @@ function updateCurrentWork(dt, target) {
   }
 }
 
+// 민원이 게임에 알릴 때 쓰는 창구
+const complaintApi = {
+  alert(text) {
+    if (state.clock.skip?.resting) cancelSkip(state.clock);
+    showMessage(text, COLOR.ALERT, 3.5);
+  },
+  note: (text) => state.shift.notes.push(text),
+};
+
 // 순찰 이벤트가 게임을 들여다볼 때 쓰는 창구
 const patrolApi = {
   get map() {
@@ -1057,6 +1244,15 @@ const patrolApi = {
   tags: () => allTags(world),
 };
 
+// 민원 세대의 주민
+function residentSprites() {
+  const c = state.complaint;
+  if (!c || state.mapId !== c.mapId) return [];
+  const spot = currentMap().resident;
+  if (!spot) return [];
+  return [{ ...spot, texture: c.resident === 'threat' ? 'residentAngry' : 'resident' }];
+}
+
 // 렌더러에 넘길 분위기: 순찰 중 어둠, 손전등, 정전, 검은 형체
 function worldMood() {
   const patrol = state.patrol;
@@ -1065,8 +1261,9 @@ function worldMood() {
     patrol: here,
     flashlight: heldItem(state) === 'flashlight' || owns(state, 'headlamp'),
     blackout: here && patrol.event?.type === 'blackout',
-    sprites: here && patrol.figure ? [{ ...patrol.figure, texture: 'figure' }] : [],
+    sprites: here && patrol.figure ? [{ ...patrol.figure, texture: 'figure' }] : residentSprites(),
     tagStatus: (obj) => tagStatus(state, obj),
+    phoneRinging: state.complaint?.status === 'ringing',
   };
 }
 
@@ -1096,7 +1293,20 @@ function update(dt) {
 
   const target = findTarget(currentMap(), state.player);
   updateCurrentWork(dt, target);
-  if (state.phase === 'work') updateFaults(elapsed);
+  if (state.phase === 'work') {
+    updateFaults(elapsed);
+    updateComplaints(state, elapsed, complaintApi);
+  }
+  if (!state.transition && !isSkipping(clock) && chatterDue(state, dt) && startTalk(state, 'chatter')) {
+    if (state.work) showMessage('작업이 끊겼다');
+    state.work = null;
+    openScreen('talk');
+    return;
+  }
+  if (pendingMessage && effects.messageTimer <= 0) {
+    showMessage(pendingMessage, COLOR.GOOD, 3.5);
+    pendingMessage = null;
+  }
   if (state.phase === 'work' && !state.transition) {
     updatePatrol(state, dt, patrolApi);
     if (state.screen) return; // 기절
@@ -1180,6 +1390,12 @@ document.getElementById('reset-btn').addEventListener('click', (e) => {
 
 if (loadGame(state, world)) {
   applyInspectionToWorld(state.inspection, world);
+  // 세대 안에서 저장했다면 세대 이름·현관문을 다시 달고, 민원이 없으면 사무실로
+  if (state.complaint?.from) prepareUnit(world, state.complaint);
+  else if (isUnitMap(state.mapId)) {
+    state.mapId = 'office';
+    Object.assign(state.player, world.getMap('office').spawn);
+  }
   // 고장이 하나도 없고 다음 고장 예약도 없으면 일거리가 끊기므로 다시 예약한다
   if (panelFaultCount() === 0 && state.nextFaultTimer <= 0) {
     state.nextFaultTimer = nextFaultDelay();

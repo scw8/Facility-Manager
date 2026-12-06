@@ -4,8 +4,9 @@ import underground from './underground.js';
 import office from './office.js';
 import cafeteria from './cafeteria.js';
 import home from './home.js';
+import units from './units.js';
 
-export const MAP_DATA = [...underground, office, cafeteria, home];
+export const MAP_DATA = [...underground, office, cafeteria, home, ...units];
 
 // 게임은 집에서 일어나며 시작한다
 export const START_MAP_ID = 'home';

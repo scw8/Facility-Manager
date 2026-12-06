@@ -16,8 +16,8 @@ const [AISLE_N, AISLE_MID, AISLE_S] = AISLES_Y;
 const liftDoor = (bldg, [x, y]) => ({
   x,
   y,
+  lift: bldg, // 민원이 접수된 동이면 세대로 올라간다 (js/systems/complaints.js)
   label: `${bldg}동 엘리베이터`,
-  locked: `${bldg}동 엘리베이터 · 세대 방문은 민원 업데이트 때 열립니다`,
 });
 
 const stairDoor = (id, to, toDoor, [x, y], label = '계단실') => ({ id, x, y, to, toDoor, label });

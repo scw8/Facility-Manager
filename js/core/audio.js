@@ -128,6 +128,10 @@ const SFX = {
   ratchet: () => noise({ dur: 0.03, vol: 0.06, filter: 'bandpass', freq: 3000, q: 4 }),
   drill: () => tone({ freq: 380 + Math.random() * 40, type: 'sawtooth', dur: 0.14, vol: 0.03 }),
   drip: (vol) => tone({ freq: 1500, dur: 0.09, vol: 0.12 * vol, slide: 700 }),
+  // 민원 전화: 따르르릉 (두 음을 빠르게 번갈아)
+  phone: (vol) => {
+    for (let i = 0; i < 14; i++) tone({ freq: i % 2 ? 1280 : 1020, type: 'square', dur: 0.035, vol: 0.05 * vol, when: i * 0.04 });
+  },
   // 순찰
   powerDown: () => tone({ freq: 240, type: 'sawtooth', dur: 1.2, vol: 0.09, slide: 30 }),
   powerUp: () => tone({ freq: 60, type: 'sawtooth', dur: 0.5, vol: 0.06, slide: 120 }),
@@ -202,7 +206,7 @@ function setAmbient(hum, air, airFreq) {
 // ----- 상태를 보고 소리 내기 -----
 
 const last = {};
-const timers = { step: 0, drip: 0, heart: 0, whisper: 0, stalker: 0, work: 0 };
+const timers = { step: 0, drip: 0, heart: 0, whisper: 0, stalker: 0, work: 0, phone: 0 };
 
 const isUnderground = (mapId) => /^b\d/.test(mapId);
 
@@ -212,7 +216,7 @@ export function updateAudio(state, world, dt) {
   const patrolHere = patrol?.active && /^b[23]/.test(state.mapId);
 
   // 환경음: 지하는 환기 소음이 크고, 순찰 중엔 형광등이 거의 꺼져 웅웅거림 대신 낮은 울림
-  if (state.screen && !['note', 'storage', 'inspect'].includes(state.screen)) setAmbient(0, 0.01, 150);
+  if (state.screen && !['note', 'storage', 'inspect', 'diagnose', 'talk', 'call'].includes(state.screen)) setAmbient(0, 0.01, 150);
   else if (patrolHere) setAmbient(0.004, 0.09, 90);
   else if (isUnderground(state.mapId)) setAmbient(0.012, 0.05, 200);
   else if (state.mapId === 'home') setAmbient(0, 0.008, 300);
@@ -269,6 +273,15 @@ export function updateAudio(state, world, dt) {
   if (nearest < 10 && timers.drip <= 0) {
     timers.drip = 0.6 + Math.random() * 0.5;
     SFX.drip(1 - nearest / 10);
+  }
+
+  // 민원 전화벨: 사무실에서는 크게, 사무실 밖에서는 울리기 시작할 때만 (알림 메시지와 함께)
+  if (state.complaint?.status === 'ringing' && state.mapId === 'office') {
+    timers.phone -= dt;
+    if (timers.phone <= 0) {
+      timers.phone = 1.6;
+      SFX.phone(1);
+    }
   }
 
   // 순찰 태그
