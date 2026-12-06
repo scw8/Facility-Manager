@@ -2,7 +2,7 @@
 // 나중에 서버 저장으로 바꿀 때는 이 파일의 readRaw/writeRaw만 바꾸면 된다.
 
 const SAVE_KEY = 'facility-manager/save';
-const SAVE_VERSION = 9; // 저장 형식이 바뀌면 올린다. 옛 형식은 버리고 새로 시작한다.
+const SAVE_VERSION = 10; // 저장 형식이 바뀌면 올린다. 옛 형식은 버리고 새로 시작한다.
 
 // 저장 공간이 막힌 환경(사생활 보호 모드 등)에서도 게임은 계속 돌아가야 한다
 function readRaw() {
@@ -51,6 +51,8 @@ function snapshot(state, world) {
     morning: state.morning,
     offday: state.offday,
     inspection: state.inspection,
+    patrol: { ...state.patrol, event: null, figure: null },
+    note: state.note,
     bag: state.bag,
     money: state.money,
     owned: state.owned,
@@ -98,6 +100,8 @@ export function loadGame(state, world) {
   state.morning = data.morning;
   state.offday = data.offday;
   state.inspection = data.inspection ?? null;
+  if (data.patrol) state.patrol = data.patrol;
+  state.note = data.note ?? null;
   state.bag = data.bag;
   state.money = data.money;
   state.owned = data.owned;

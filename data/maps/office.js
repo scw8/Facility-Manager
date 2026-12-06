@@ -10,7 +10,7 @@ export default {
   id: 'office',
   name: '사무실',
   tiles: [
-    '##############',
+    '##N###########',
     '#....#R.R#S.S#',
     '#....#...#...#',
     '#....##.###.##',
@@ -24,6 +24,7 @@ export default {
   spawn: { x: 11.5, y: 5.5, angle: Math.PI },
   lamps: { spacing: 3, offsetX: 1, offsetY: 2 },
   theme: { wall: 'wallpaper' },
+  objects: [{ x: 2, y: 0, note: 'rules', name: '당직 시 주의사항' }],
   doors: [
     { x: 0, y: 5, to: 'cafeteria', spawn: { x: 8.5, y: 3.5, angle: Math.PI } },
     { id: 'office-b1', x: 13, y: 5, to: 'b1a', toDoor: 'b1a-office', label: '계단' },

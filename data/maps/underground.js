@@ -119,8 +119,14 @@ function b2a() {
   g.fill(38, 22, 5, 2, '#').set(40, 22, 'D');
   g.fill(10, 0, 8, 1, '%').fill(1, 24, 6, 1, '%');
   g.set(ZONE_W - 1, AISLE_MID, 'D').set(ZONE_W - 1, AISLE_S, 'D');
+  // 순찰 태그 리더기와 쪽지 (기둥에 붙어 있다)
+  g.put([[12, 8], [36, 16]], 'Q').put([[21, 8], [30, 16]], 'N');
   return {
     id: 'b2a',
+    objects: [
+      { x: 21, y: 8, note: 'b2a1' },
+      { x: 30, y: 16, note: 'b2a2' },
+    ],
     name: '지하 2층 A구역',
     tiles: g.rows(),
     spawn: { x: 24.5, y: AISLE_MID + 0.5, angle: 0 },
@@ -141,8 +147,13 @@ function b2b() {
   g.fill(36, 24, 6, 1, '%').fill(20, 0, 6, 1, '%');
   g.set(0, AISLE_MID, 'D').set(0, AISLE_S, 'D');
   g.set(ZONE_W - 1, AISLE_N, 'W').set(ZONE_W - 1, AISLE_S, 'W');
+  g.put([[9, 16], [33, 8]], 'Q').put([[15, 8], [39, 16]], 'N');
   return {
     id: 'b2b',
+    objects: [
+      { x: 15, y: 8, note: 'b2b1' },
+      { x: 39, y: 16, note: 'b2b2' },
+    ],
     name: '지하 2층 B구역',
     tiles: g.rows(),
     spawn: { x: 1.5, y: AISLE_MID + 0.5, angle: 0 },
@@ -209,8 +220,14 @@ function b3b() {
   g.fill(8, 24, 6, 1, '%');
   g.set(0, AISLE_N, 'D');
   g.set(w - 1, AISLE_S, 'W');
+  g.put([[9, 8], [30, 16], [12, 16]], 'Q').put([[24, 8], [6, 16]], 'N');
   return {
     id: 'b3b',
+    objects: [
+      { x: 12, y: 16, seventh: true },
+      { x: 24, y: 8, note: 'b3b1' },
+      { x: 6, y: 16, note: 'b3b2' },
+    ],
     name: '지하 3층 주차 구역',
     tiles: g.rows(),
     spawn: { x: 1.5, y: AISLE_N + 0.5, angle: 0 },

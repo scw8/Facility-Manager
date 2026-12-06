@@ -28,6 +28,8 @@ const TILE_COLORS = {
   [TILE.PILLAR]: '#5c5e60',
   [TILE.ELEVATOR]: '#d0d8e0',
   [TILE.RAMP]: '#e0b030',
+  [TILE.TAG]: '#30e070',
+  [TILE.NOTE]: '#e8e0c0',
 };
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -41,9 +43,21 @@ export function minimapRect(map) {
   return { x: SCREEN_W - w - MARGIN, y: MARGIN, w, h, cols, rows };
 }
 
-export function drawMinimap(ctx, map, player, time) {
+// view: { radius } 순찰 중엔 주변 몇 칸만, { off: true }면 먹통
+export function drawMinimap(ctx, map, player, time, view = {}) {
   const rect = minimapRect(map);
   const blinkOn = Math.floor(time * 3) % 2 === 0;
+  if (view.off) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    // 지직거리는 잡음
+    for (let i = 0; i < 40; i++) {
+      const v = Math.floor(Math.random() * 120);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(rect.x + Math.floor(Math.random() * rect.w), rect.y + Math.floor(Math.random() * rect.h), 1, 1);
+    }
+    return;
+  }
 
   // 보이는 범위의 왼쪽 위 칸. 플레이어를 가운데 두되 맵 밖으로는 나가지 않는다.
   const startX = clamp(Math.floor(player.x - rect.cols / 2), 0, map.width - rect.cols);
@@ -56,6 +70,11 @@ export function drawMinimap(ctx, map, player, time) {
     for (let i = 0; i < rect.cols; i++) {
       const x = startX + i;
       const y = startY + j;
+      if (view.radius && Math.hypot(x + 0.5 - player.x, y + 0.5 - player.y) > view.radius) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+        ctx.fillRect(rect.x + i * CELL, rect.y + j * CELL, CELL, CELL);
+        continue;
+      }
       const tile = map.tileAt(x, y);
       if (isFloorTile(tile)) continue;
       let color = TILE_COLORS[tile];

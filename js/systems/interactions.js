@@ -7,6 +7,7 @@
 
 import { PANEL_STATE } from '../world/world.js';
 import { isFloorTile } from '../world/tiles.js';
+import { tagStatus } from './patrol.js';
 import { completeRepair } from './progress.js';
 import { applyEffect, EFFECTS } from './stats.js';
 import { isBetween, skipFor, skipUntil } from '../core/clock.js';
@@ -29,6 +30,8 @@ function ready(game, taskId) {
   return !problem;
 }
 import { COLOR } from '../render/hud.js';
+
+const PATROL_WAKE = '23:50'; // 휴식 중 자정 순찰 전에 깨는 시각
 
 const INTERACT_RANGE = 1.8; // 칸
 const OK_SECONDS = 1.2;
@@ -255,6 +258,25 @@ const HANDLERS = {
   generator: inspectionPoint,
   pit: inspectionPoint,
 
+  tag: {
+    prompt(tag, state) {
+      const status = tagStatus(state, tag);
+      if (status === 'off') return '순찰 태그 리더기 · 자정 순찰 때 찍는다';
+      if (status === 'done') return '순찰 태그 리더기 · 찍음';
+      return `${KEY_HINT}태그 찍기`;
+    },
+    interact(tag, game) {
+      game.touchTag(tag);
+    },
+  },
+
+  note: {
+    prompt: (note) => (note.note === 'rules' ? `${KEY_HINT}당직 시 주의사항 읽기` : `${KEY_HINT}쪽지 읽기`),
+    interact(note, game) {
+      game.openNote(note.note);
+    },
+  },
+
   bed: {
     prompt: (_bed, state) =>
       atHome(state)
@@ -272,7 +294,18 @@ const HANDLERS = {
         game.showMessage(`야간 휴게 시간(${REST_FROM}~${REST_UNTIL})에만 쉴 수 있습니다`);
         return;
       }
+      const patrol = state.patrol;
+      if (patrol?.active) {
+        game.showMessage('순찰 중에는 쉴 수 없다. 태그 리더기를 마저 찍자');
+        return;
+      }
       applyEffect(state.stats, EFFECTS.rest);
+      // 자정 순찰 전이면 순찰 10분 전에 깬다
+      const patrolPending = !patrol?.done && !patrol?.missed && !patrol?.fainted;
+      if (patrolPending && isBetween(state.clock, REST_FROM, PATROL_WAKE)) {
+        skipUntil(state.clock, PATROL_WAKE, '휴식 중… (자정 순찰 전에 깹니다)', true);
+        return;
+      }
       skipUntil(state.clock, REST_UNTIL, '휴식 중… (고장이 나면 깨어납니다)', true);
     },
   },

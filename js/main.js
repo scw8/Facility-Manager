@@ -62,10 +62,23 @@ import {
   MORNING_EFFECTS,
 } from './systems/life.js';
 import { findTarget, promptFor, interact } from './systems/interactions.js';
-import { createBag, capacity, selectSlot, cycleSlot, toggleItem, hasItem } from './systems/inventory.js';
+import { createBag, capacity, selectSlot, cycleSlot, toggleItem, hasItem, heldItem } from './systems/inventory.js';
 import { SALARY, START_MONEY, SHOP_ITEMS, owns, buy, formatWon, isPayday } from './systems/economy.js';
 import { ITEMS, STORAGES } from '../data/items.js';
 import { INTRO_PAGES, TIPS, currentObjective } from './systems/guide.js';
+import {
+  createPatrol,
+  startPatrol,
+  touchTag,
+  tagStatus,
+  endPatrolMissed,
+  violate,
+  updatePatrol,
+  patrolPrompt,
+  isPatrolMap,
+  allTags,
+} from './systems/patrol.js';
+import { RULES, NOTES, PATROL_START, PATROL_DEADLINE, PATROL_SCORE, FAINT_EFFECT } from '../data/patrol.js';
 import { withDirection } from './core/korean.js';
 import { createRenderer } from './render/renderer.js';
 import {
@@ -116,6 +129,8 @@ const state = {
   offday: { slots: [] }, // 휴무일에 고른 활동 id들
   inspection: null, // 오늘의 검침 데이터 (근무 시작 때 만든다)
   inspecting: null, // 검침 화면에서 보고 있는 지점 key
+  patrol: createPatrol(), // 자정 당직 순찰
+  note: null, // 읽고 있는 쪽지 id ('rules'는 당직 시 주의사항)
   bag: createBag(), // 아이템 슬롯
   money: START_MONEY,
   owned: [], // 상점에서 산 장비 id
@@ -124,7 +139,7 @@ const state = {
   shift: null, // createShiftLog()로 채운다
   // 게임을 멈추고 띄우는 화면:
   // 'intro' 시작 설명·도움말 | 'tip' 처음 안내 | 'wake' 기상 시각 | 'inspect' 검침 | 'storage' 공구실 | 'shop' 상점
-  // 'report' 업무일지 | 'offday' 휴무일 | 'collapse' 쓰러짐 | 'fired' 해고
+  // 'report' 업무일지 | 'offday' 휴무일 | 'collapse' 쓰러짐 | 'fired' 해고 | 'note' 쪽지 | 'faint' 순찰 중 기절
   screen: 'intro',
   screenReturn: 'wake', // 설명·안내 화면을 닫으면 돌아갈 화면 (null이면 게임으로)
   introPage: 0,
@@ -208,6 +223,16 @@ const game = {
     openScreen('storage');
   },
   commute: () => commute(),
+  touchTag(tag) {
+    const result = touchTag(state, tag);
+    showMessage(result.text, result.violation ? COLOR.ALERT : COLOR.INFO, 2.5);
+    if (result.violation) handleViolation(result.violation);
+    if (result.done) finishPatrol();
+  },
+  openNote(id) {
+    state.note = id;
+    openScreen('note');
+  },
   openInspection(key) {
     state.inspecting = key;
     openScreen('inspect');
@@ -227,6 +252,12 @@ const game = {
 function switchMap(mapId, spawn) {
   state.mapId = mapId;
   Object.assign(state.player, spawn);
+  const patrol = state.patrol;
+  if (patrol?.active && patrol.radio && !patrol.radioBroken && mapId === 'office') {
+    patrol.radioBroken = true;
+    showMessage('사무실은 텅 비어 있다. 무전을 한 사람은 없다', COLOR.ALERT, 3.5);
+    handleViolation('radio');
+  }
   saveGame(state, world);
 }
 
@@ -348,11 +379,76 @@ function commute() {
   if (panelFaultCount() === 0) state.nextFaultTimer = NEXT_FAULT_MINUTES;
   state.nextLeakTimer = nextLeakDelay();
 
+  state.patrol = createPatrol();
   state.inspection = createInspection(world, state.clock.day);
   applyInspectionToWorld(state.inspection, world);
 
   beginTransition(state, office.id, office.spawn, '출근 중…');
   queueTip('office');
+}
+
+// ----- 자정 순찰 -----
+
+function beginPatrol() {
+  if (state.phase !== 'work') return;
+  startPatrol(state, world);
+  showMessage('자정 순찰 시작! 지하 2·3층 태그 리더기 6곳 (01:30까지)', COLOR.ALERT, 4);
+  if (!state.tipsSeen.includes('patrolRules')) {
+    state.tipsSeen.push('patrolRules');
+    game.openNote('rules');
+  }
+}
+
+function finishPatrol() {
+  const { shift, stats } = state;
+  shift.exp += PATROL_SCORE.done.exp;
+  addExp(state.progress, PATROL_SCORE.done.exp);
+  applyEffect(stats, { reputation: PATROL_SCORE.done.reputation });
+  shift.notes.push(`자정 순찰 완료 (경험치 +${PATROL_SCORE.done.exp}, 규칙 위반 ${state.patrol.violations}회)`);
+}
+
+function patrolDeadline() {
+  if (!endPatrolMissed(state)) return;
+  applyEffect(state.stats, PATROL_SCORE.missed);
+  state.shift.notes.push(`자정 순찰 미완료 (평판 ${PATROL_SCORE.missed.reputation})`);
+  showMessage('순찰 마감 시간이 지났습니다', COLOR.ALERT, 3.5);
+}
+
+function closeOpenLifts() {
+  for (const map of world.maps.values()) {
+    for (const obj of map.objects.values()) if (obj.open) obj.open = false;
+  }
+}
+
+function handleViolation(rule) {
+  const patrol = state.patrol;
+  if (!patrol?.active) return;
+  const result = violate(state, currentMap(), rule);
+  if (result.faint) {
+    stopActivities();
+    patrol.active = false;
+    patrol.fainted = true;
+    patrol.event = null;
+    patrol.figure = null;
+    closeOpenLifts();
+    openScreen('faint');
+    return;
+  }
+  applyEffect(state.stats, { stress: result.effect.stress });
+  showMessage(result.effect.text, COLOR.ALERT, 3.5);
+}
+
+// 기절에서 깨어난다: 06:00 휴게실
+function wakeFromFaint() {
+  const office = world.getMap('office');
+  state.clock.minutes = Math.max(state.clock.minutes, shiftMinute('06:00'));
+  applyEffect(state.stats, FAINT_EFFECT);
+  state.shift.notes.push(`순찰 중 기절 (평판 ${FAINT_EFFECT.reputation})`);
+  state.mapId = office.id;
+  Object.assign(state.player, { x: 7.5, y: 2.5, angle: Math.PI / 2 });
+  state.screen = null;
+  showMessage('…휴게실 침상이다. 어떻게 돌아왔는지 기억나지 않는다', COLOR.ALERT, 4);
+  saveGame(state, world);
 }
 
 function restartGame() {
@@ -409,6 +505,7 @@ function closeScreen() {
   if (state.screen === 'storage') state.screen = null;
   else if (state.screen === 'shop') openScreen('offday');
   else if (state.screen === 'intro' || state.screen === 'tip') closeGuide();
+  else if (state.screen === 'note') state.screen = null;
 }
 
 // 지금 화면의 선택지 (없으면 null)
@@ -445,6 +542,12 @@ function advanceScreen() {
     case 'tip':
       closeGuide();
       break;
+    case 'note':
+      state.screen = null;
+      return;
+    case 'faint':
+      wakeFromFaint();
+      return;
     case 'wake':
       wakeAtHome(options[state.menuIndex]);
       return;
@@ -566,6 +669,8 @@ const schedule = createSchedule([
     },
   },
   { time: '22:00', run: () => showMessage('야간 휴게 시간입니다. 휴게실에서 쉴 수 있습니다') },
+  { time: PATROL_START, run: beginPatrol },
+  { time: PATROL_DEADLINE, run: patrolDeadline },
   { time: '07:30', run: () => showMessage('퇴근 30분 전입니다') },
   { time: '08:00', run: endShift },
 ]);
@@ -673,6 +778,38 @@ function screenContent(kind) {
       subtitle: '처음 안내 · H키로 도움말을 다시 볼 수 있다',
       lines: tip.lines.map((text) => ({ text, size: 7 })),
       action: '확인',
+    };
+  }
+
+  if (kind === 'note') {
+    if (state.note === 'rules') {
+      return {
+        title: RULES.title,
+        subtitle: '사무실 벽에 붙은 종이',
+        lines: RULES.lines.map(({ text }) => ({ text, size: 6 })),
+        action: '닫기',
+        closable: true,
+      };
+    }
+    return {
+      title: '쪽지',
+      subtitle: '기둥에 테이프로 붙어 있다. 손글씨다',
+      lines: (NOTES[state.note] ?? ['…']).map((text) => ({ text, size: 8, color: '#3a3040' })),
+      action: '그 자리에 둔다',
+      closable: true,
+    };
+  }
+
+  if (kind === 'faint') {
+    return {
+      title: '기절',
+      subtitle,
+      lines: [
+        { text: '규칙을 너무 많이 어겼다.' },
+        { text: '숨이 막히고, 눈앞이 까맣게 꺼졌다.' },
+        { text: `평판 ${FAINT_EFFECT.reputation} · 스트레스 +${FAINT_EFFECT.stress}`, color: '#8a3a12' },
+      ],
+      action: '정신을 차린다',
     };
   }
 
@@ -794,6 +931,11 @@ const input = setupInput({
       return;
     }
     if (state.transition || state.work || isSkipping(state.clock)) return;
+    if (patrolPrompt(state)) {
+      showMessage('"네?" …대답해 버렸다', COLOR.ALERT, 2.5);
+      handleViolation('call');
+      return;
+    }
     interact(findTarget(currentMap(), state.player), game);
   },
 });
@@ -886,6 +1028,35 @@ function updateCurrentWork(dt, target) {
   }
 }
 
+// 순찰 이벤트가 게임을 들여다볼 때 쓰는 창구
+const patrolApi = {
+  get map() {
+    return currentMap();
+  },
+  // 정면으로 obj를 range칸 안에서 보고 있는지
+  lookingAt(obj, range) {
+    const { player } = state;
+    const hit = currentMap().castRay(player.x, player.y, Math.cos(player.angle), Math.sin(player.angle));
+    return hit.cellX === obj.x && hit.cellY === obj.y && hit.dist < range && obj.mapId === state.mapId;
+  },
+  message: (text, alarm) => showMessage(text, alarm ? COLOR.ALERT : COLOR.INFO, 3),
+  violate: (rule) => handleViolation(rule),
+  tags: () => allTags(world),
+};
+
+// 렌더러에 넘길 분위기: 순찰 중 어둠, 손전등, 정전, 검은 형체
+function worldMood() {
+  const patrol = state.patrol;
+  const here = patrol?.active && isPatrolMap(state.mapId);
+  return {
+    patrol: here,
+    flashlight: heldItem(state) === 'flashlight' || owns(state, 'headlamp'),
+    blackout: here && patrol.event?.type === 'blackout',
+    sprites: here && patrol.figure ? [{ ...patrol.figure, texture: 'figure' }] : [],
+    tagStatus: (obj) => tagStatus(state, obj),
+  };
+}
+
 // ----- 게임 루프 -----
 
 function update(dt) {
@@ -913,6 +1084,10 @@ function update(dt) {
   const target = findTarget(currentMap(), state.player);
   updateCurrentWork(dt, target);
   if (state.phase === 'work') updateFaults(elapsed);
+  if (state.phase === 'work' && !state.transition) {
+    updatePatrol(state, dt, patrolApi);
+    if (state.screen) return; // 기절
+  }
 
   // 집에서 너무 늑장 부리면 허겁지겁 뛰쳐나간다
   if (state.phase === 'home' && clock.minutes >= FORCE_COMMUTE_AT && !isSkipping(clock)) {
@@ -929,7 +1104,7 @@ function update(dt) {
     return;
   }
 
-  state.prompt = promptFor(target, state);
+  state.prompt = patrolPrompt(state) ?? promptFor(target, state);
   state.objective = currentObjective(state, world);
 
   // 기다리던 안내가 있으면 화면이 조용할 때 띄운다
@@ -947,7 +1122,7 @@ function update(dt) {
 
 function draw() {
   const map = currentMap();
-  renderer.drawWorld(map, state.player, state.time);
+  renderer.drawWorld(map, state.player, state.time, worldMood());
   drawHudGraphics(viewCtx, state, map);
   if (state.screen) {
     const content = screenContent(state.screen);

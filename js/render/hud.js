@@ -10,6 +10,7 @@ import { workProgress } from '../systems/work.js';
 import { capacity, heldItem, itemName } from '../systems/inventory.js';
 import { drawIcon } from './icons.js';
 import { currentNotice } from '../systems/guide.js';
+import { isPatrolMap } from '../systems/patrol.js';
 import { SCREEN_W, SCREEN_H } from './renderer.js';
 import { drawMinimap, minimapRect } from './minimap.js';
 
@@ -399,7 +400,9 @@ export function drawHudGraphics(ctx, state, map) {
   ctx.fillStyle = '#6dd66d';
   ctx.fillRect(bar.x, bar.y, Math.round((bar.w * expPercent(progress)) / 100), bar.h);
 
-  drawMinimap(ctx, map, player, time);
+  const patrol = state.patrol;
+  const patrolHere = patrol?.active && isPatrolMap(state.mapId);
+  drawMinimap(ctx, map, player, time, patrolHere ? (patrol.minimapOff ? { off: true } : { radius: 4 }) : {});
 
   // 승진 연출: 화면 전체가 금색으로 번쩍였다 사라진다
   if (effects.promotionTimer > 0) {

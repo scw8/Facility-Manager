@@ -672,6 +672,62 @@ function paintRamp(put, rect) {
   rect(0, 28, TEX_SIZE, 4, 90, 92, 88); // 경사로 바닥
 }
 
+// 순찰 태그 리더기: 기둥에 붙은 검은 단말기 + 상태 불빛
+function paintTagReader(put, rect, led) {
+  paintPillar(put, rect);
+  rect(10, 5, 12, 12, 24, 26, 28);
+  rect(11, 6, 10, 10, 44, 48, 52);
+  rect(13, 8, 6, 4, 70, 90, 96); // 태그 대는 자리
+  rect(14, 13, 4, 2, led[0], led[1], led[2]);
+  rect(15, 17, 2, 1, 24, 26, 28);
+}
+
+// 기둥에 테이프로 붙인 쪽지
+function paintNote(put, rect, base) {
+  base(put, rect);
+  rect(10, 6, 12, 14, 214, 206, 176);
+  rect(10, 6, 12, 1, 236, 230, 204);
+  for (const y of [9, 11, 13, 15, 17]) rect(12, y, 6 + (y % 3), 1, 70, 64, 60); // 글씨
+  rect(14, 5, 4, 2, 200, 200, 190); // 테이프
+}
+
+// 사무실 벽의 당직 주의사항 (벽지 위 A4)
+function paintRulesSheet(put, rect) {
+  paintWallpaper(put, rect);
+  rect(9, 5, 14, 19, 236, 236, 228);
+  rect(11, 7, 10, 2, 180, 40, 40); // 빨간 제목
+  for (let y = 11; y < 23; y += 2) rect(11, y, 9, 1, 70, 70, 76);
+}
+
+// 열린 엘리베이터: 문이 양옆으로 열리고 안은 새까맣다. 층 표시창에 "B4"
+function paintElevatorOpen(put, rect) {
+  paintElevator(put, rect);
+  rect(6, 7, 20, 25, 6, 6, 8);
+  rect(15, 14, 3, 3, 30, 30, 34); // 안쪽 어둠 속 무언가
+  rect(11, 1, 10, 4, 20, 20, 22);
+  rect(12, 2, 3, 2, 255, 60, 40);
+  rect(16, 2, 1, 2, 255, 60, 40);
+  rect(18, 2, 1, 2, 255, 60, 40);
+}
+
+// 검은 형체 (투명 배경 스프라이트)
+function paintFigure(put) {
+  const body = (x, y) => put(x, y, 34, 32, 36);
+  for (let y = 3; y < 10; y++) {
+    for (let x = 12; x < 20; x++) {
+      const dx = x - 15.5;
+      const dy = y - 6;
+      if (dx * dx + dy * dy * 1.3 < 14) body(x, y);
+    }
+  }
+  for (let y = 10; y < 32; y++) {
+    const half = y < 14 ? 3 + (y - 10) * 1.2 : y < 24 ? 7 : 5;
+    for (let x = Math.round(16 - half); x < Math.round(16 + half); x++) body(x, y);
+  }
+  put(14, 6, 236, 232, 220); // 어둠 속에서도 보이는 눈
+  put(17, 6, 236, 232, 220);
+}
+
 const LAMP_RED_ON = [255, 40, 30];
 const LAMP_OFF = [70, 74, 70];
 const LAMP_GREEN = [60, 255, 110];
@@ -716,6 +772,14 @@ export const TEXTURES = {
   [TILE.PILLAR]: createVariants(paintPillar, WEAR.concrete),
   [TILE.ELEVATOR]: [createTexture(paintElevator, WEAR.panel)],
   [TILE.RAMP]: [createTexture(paintRamp, WEAR.concrete)],
+  [TILE.TAG]: [createTexture((p, r) => paintTagReader(p, r, [60, 70, 70]), WEAR.concrete)],
+  tagGreen: createTexture((p, r) => paintTagReader(p, r, [60, 255, 110]), WEAR.concrete),
+  tagRed: createTexture((p, r) => paintTagReader(p, r, [255, 40, 30]), WEAR.concrete),
+  tagDone: createTexture((p, r) => paintTagReader(p, r, [70, 160, 255]), WEAR.concrete),
+  [TILE.NOTE]: [createTexture((p, r) => paintNote(p, r, paintPillar), WEAR.concrete)],
+  rulesSheet: createTexture(paintRulesSheet, WEAR.wallpaper),
+  elevatorOpen: createTexture(paintElevatorOpen, WEAR.panel),
+  figure: createTexture(paintFigure),
   wood: createVariants(paintWood, WEAR.wood),
   wallpaper: createVariants(paintWallpaper, WEAR.wallpaper),
   ceiling: createVariants(paintCeiling, WEAR.ceiling),

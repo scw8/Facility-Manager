@@ -3,6 +3,8 @@
 import { isBetween, shiftMinute } from '../core/clock.js';
 import { checkTask, hasItem } from './inventory.js';
 import { progressCount } from './inspection.js';
+import { patrolCount } from './patrol.js';
+import { PATROL_TAGS } from '../../data/patrol.js';
 
 const TOUCH = window.matchMedia('(pointer: coarse)').matches;
 
@@ -67,6 +69,7 @@ export const TIPS = {
       '서쪽 문: 구내식당 / 위쪽 방: 휴게실·샤워실',
       '먼저 공구실에서 테스터기·드라이버·절연장갑을 챙기자.',
       '고장 난 분전반은 미니맵에서 빨갛게 깜빡인다.',
+      '자정에는 지하 2·3층 순찰. 왼쪽 위 방 벽의 주의사항을 읽어 둘 것.',
     ],
   },
   inspection: {
@@ -100,6 +103,11 @@ export function currentObjective(state, world) {
     return todo.length
       ? `${todo.join('·')} 후 현관으로 출근 (08:00까지)`
       : '현관으로 출근 (08:00까지)';
+  }
+
+  if (state.patrol?.active) {
+    const lamp = hasItem(state, 'flashlight') ? '' : ' (손전등을 챙기자)';
+    return `자정 순찰 ${patrolCount(state)}/${PATROL_TAGS} — 지하 2·3층 태그 리더기${lamp}`;
   }
 
   const inspection = state.inspection;
@@ -144,7 +152,9 @@ const UPCOMING = [
   { time: '18:00', name: '저녁시간', skip: (s) => s.shift.meals.includes('dinner') },
   { time: '19:00', name: '검침 시작', skip: (s) => s.inspection?.done },
   { time: '22:00', name: '검침 마감', skip: (s) => !s.inspection || s.inspection.done },
-  { time: '22:00', name: '야간 당직', skip: () => false },
+  { time: '22:00', name: '야간 휴게', skip: () => false },
+  { time: '00:00', name: '자정 순찰', skip: (s) => s.patrol?.active || s.patrol?.done },
+  { time: '01:30', name: '순찰 마감', skip: (s) => !s.patrol?.active },
   { time: '08:00', name: '퇴근', skip: () => false },
 ];
 

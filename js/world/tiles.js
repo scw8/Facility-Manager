@@ -22,6 +22,8 @@ export const TILE = {
   PILLAR: 18, // 주차장 기둥
   ELEVATOR: 19, // 동 엘리베이터 (문처럼 상호작용)
   RAMP: 20, // 차량 경사로 (문처럼 다른 층으로 이어진다)
+  TAG: 21, // 순찰 태그 리더기
+  NOTE: 22, // 벽·기둥에 붙은 쪽지 (사무실의 당직 주의사항 포함)
 };
 
 // 걸어 다닐 수 있고 광선이 통과하는 바닥 타일 (레이캐스터가 많이 부르므로 배열로 조회)
@@ -54,6 +56,8 @@ export const TILE_CHARS = {
   P: TILE.PILLAR,
   L: TILE.ELEVATOR, // Lift
   W: TILE.RAMP, // Way
+  Q: TILE.TAG,
+  N: TILE.NOTE,
 };
 
 // 타일 자체가 상호작용 오브젝트인 경우, 맵을 불러올 때 이 모양으로 오브젝트를 만든다
@@ -70,4 +74,6 @@ export const TILE_OBJECTS = {
   [TILE.TOOLWALL]: () => ({ type: 'storage', storage: 'toolwall' }),
   [TILE.TOOLBOX]: () => ({ type: 'storage', storage: 'toolbox' }),
   [TILE.SHELF]: () => ({ type: 'storage', storage: 'shelf' }),
+  [TILE.TAG]: () => ({ type: 'tag', name: '순찰 태그 리더기' }),
+  [TILE.NOTE]: () => ({ type: 'note', name: '쪽지' }),
 };

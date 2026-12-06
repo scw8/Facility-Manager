@@ -80,6 +80,6 @@ export function drawScreenText(layer, screen) {
   }
 
   const close = screen.closable && !TOUCH ? ' · Esc 닫기' : '';
-  const hint = screen.options ? MENU_HINT + close : `${KEY_HINT} ${screen.action}`;
+  const hint = screen.options ? MENU_HINT + close : `${KEY_HINT} ${screen.action}${close}`;
   layer.text(hint, x + w / 2, y + h - 16, { ...plain, align: 'center', color: '#8a3a12', size: screen.options ? 6 : 8 });
 }
