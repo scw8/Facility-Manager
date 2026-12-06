@@ -18,6 +18,7 @@ import {
   formatTime,
   shiftMinute,
   SHIFT_START,
+  toggleSpeed,
 } from './core/clock.js';
 import {
   createProgress,
@@ -394,6 +395,15 @@ function closeGuide() {
   state.tip = null;
 }
 
+// 화면 아래 배속 버튼 글자를 현재 배속에 맞춘다
+function syncSpeedButtons() {
+  const speed = state.clock.speed ?? 1;
+  for (const button of document.querySelectorAll('.speed-btn')) {
+    button.textContent = speed === 1 ? '▶ 1배속' : '▶▶ 2배속';
+    button.classList.toggle('fast', speed !== 1);
+  }
+}
+
 // Esc: 공구실 보관함·쇼핑·도움말처럼 닫을 수 있는 창을 닫는다
 function closeScreen() {
   if (state.screen === 'storage') state.screen = null;
@@ -757,6 +767,11 @@ const input = setupInput({
   },
   onHelp: openHelp,
   onBack: closeScreen,
+  onSpeed() {
+    const speed = toggleSpeed(state.clock);
+    syncSpeedButtons();
+    showMessage(speed === 1 ? '1배속: 평소 속도' : '2배속: 시간이 두 배로 흐른다');
+  },
   onWheel(delta) {
     if (!state.screen) cycleSlot(state, delta);
   },
@@ -979,6 +994,8 @@ if (loadGame(state, world)) {
   // 새 게임: 첫 근무일 아침, 기상 시각을 고르는 화면부터 시작한다
   for (let i = 0; i < INITIAL_FAULTS; i++) world.spawnFault();
 }
+
+syncSpeedButtons();
 
 // 개발용: 주소에 ?debug를 붙이면 콘솔에서 상태를 보고 프레임을 직접 돌릴 수 있다
 if (new URLSearchParams(window.location.search).has('debug')) {

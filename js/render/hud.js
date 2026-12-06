@@ -445,8 +445,9 @@ export function drawHudText(layer, state, map) {
 
   const mini = minimapRect(map);
   layer.text(formatTime(clock.minutes), HUD_MARGIN, HUD_MARGIN);
-  const meal = mealLabel(clock);
-  if (meal) layer.text(meal, HUD_MARGIN + 48, HUD_MARGIN, { color: '#ffd27a' });
+  // 시계 오른쪽: 2배속 표시, 식사 시간
+  const tags = [clock.speed === 2 && '▶▶2배속', mealLabel(clock)].filter(Boolean);
+  if (tags.length) layer.text(tags.join(' · '), HUD_MARGIN + 48, HUD_MARGIN, { color: '#ffd27a' });
   layer.text(formatDate(clock.day), HUD_MARGIN, HUD_MARGIN + 11, { size: HUD_FONT_SIZE_SMALL, color: '#c8d0c8' });
   layer.text(map.name, HUD_MARGIN, HUD_MARGIN + 19, { size: HUD_FONT_SIZE_SMALL, color: '#c8d0c8' });
   if (state.objective) {

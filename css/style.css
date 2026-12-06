@@ -66,7 +66,8 @@ body {
   text-align: center;
 }
 
-#reset-btn {
+#reset-btn,
+.speed-btn {
   margin-left: 12px;
   padding: 1px 8px;
   border: 1px solid #3a423d;
@@ -77,7 +78,8 @@ body {
   cursor: pointer;
 }
 
-#reset-btn:hover {
+#reset-btn:hover,
+.speed-btn:hover {
   color: #d6ddd8;
 }
 
@@ -145,4 +147,14 @@ body {
   #touch #use-btn.active {
     background: #6b5718;
   }
+}
+
+.speed-btn.fast {
+  border-color: #c89a3a;
+  color: #ffd27a;
+}
+
+#touch .touch-speed {
+  margin: 0;
+  padding: 10px 8px;
 }

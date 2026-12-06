@@ -9,7 +9,10 @@ export const DAY_MINUTES = 24 * 60;
 export const SHIFT_START = 8 * 60;
 export const SHIFT_END = SHIFT_START + DAY_MINUTES;
 
-export const MINUTES_PER_SECOND = 1; // 게임 24시간 = 현실 24분 (야간 휴식으로 건너뛰면 더 짧다) [초기값]
+// 1배속: 현실 1초 = 게임 30초 (게임 24시간 = 현실 48분, 야간 휴식으로 건너뛰면 더 짧다) [초기값]
+// 2배속: 현실 1초 = 게임 1분. 기다릴 때 쓴다.
+export const MINUTES_PER_SECOND = 0.5;
+export const SPEEDS = [1, 2];
 const SKIP_MINUTES_PER_SECOND = 120; // 시간 건너뛰기 중 속도
 
 const DAYS_PER_MONTH = 6;
@@ -17,7 +20,14 @@ const MONTHS_PER_YEAR = 12;
 
 export function createClock() {
   // skip: 시간 건너뛰기 중이면 { target, label, resting }
-  return { day: 0, minutes: SHIFT_START, skip: null };
+  return { day: 0, minutes: SHIFT_START, skip: null, speed: 1 };
+}
+
+// 1배속 ↔ 2배속
+export function toggleSpeed(clock) {
+  const i = SPEEDS.indexOf(clock.speed ?? 1);
+  clock.speed = SPEEDS[(i + 1) % SPEEDS.length];
+  return clock.speed;
 }
 
 // 'HH:MM' → 근무일 기준 분. 08:00 이전 시각은 다음 날(자정 이후)로 본다.
@@ -31,7 +41,7 @@ export function shiftMinute(time) {
 // 시계를 dt초만큼 진행한다. 시간 건너뛰기 중이면 빠르게 흐르고, 근무 종료 시각에서 멈춘다.
 export function advanceClock(clock, dt) {
   const { skip } = clock;
-  let next = clock.minutes + dt * (skip ? SKIP_MINUTES_PER_SECOND : MINUTES_PER_SECOND);
+  let next = clock.minutes + dt * (skip ? SKIP_MINUTES_PER_SECOND : MINUTES_PER_SECOND * (clock.speed ?? 1));
   if (skip && next >= skip.target) {
     next = skip.target;
     clock.skip = null;

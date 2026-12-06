@@ -62,7 +62,7 @@ function snapshot(state, world) {
     tipQueue: state.tipQueue,
     inspecting: state.inspecting,
     menuIndex: state.menuIndex,
-    clock: { day: state.clock.day, minutes: state.clock.minutes },
+    clock: { day: state.clock.day, minutes: state.clock.minutes, speed: state.clock.speed },
     shift: state.shift,
     screen: state.screen,
     nextFaultTimer: state.nextFaultTimer,
