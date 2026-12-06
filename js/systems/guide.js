@@ -1,6 +1,6 @@
 // 처음 하는 사람을 위한 안내: 시작 설명, 상황별 첫 안내, 화면 왼쪽 위 "지금 할 일".
 
-import { isBetween } from '../core/clock.js';
+import { isBetween, shiftMinute } from '../core/clock.js';
 import { checkTask, hasItem } from './inventory.js';
 import { progressCount } from './inspection.js';
 
@@ -131,4 +131,50 @@ export function currentObjective(state, world) {
   if (isBetween(clock, '22:00', '06:00')) return '휴게실 침상에서 쉴 수 있다';
   if (isBetween(clock, '07:30', '08:00')) return '곧 퇴근 (08:00)';
   return '순찰하며 다음 고장 대기';
+}
+
+// ----- 시계 옆 시간 알림 -----
+// "10분 후 점심시간!"처럼 곧 있을 일과, 지금 진행 중인 일(식사 시간 등)을 한 줄로 알려 준다.
+
+const NOTICE_LEAD = 15; // 몇 분 전부터 알릴지
+const MEAL_ENDING = 10; // 식사 시간이 이만큼 남으면 서두르라고 알린다
+
+const UPCOMING = [
+  { time: '12:00', name: '점심시간', skip: (s) => s.shift.meals.includes('lunch') },
+  { time: '18:00', name: '저녁시간', skip: (s) => s.shift.meals.includes('dinner') },
+  { time: '19:00', name: '검침 시작', skip: (s) => s.inspection?.done },
+  { time: '22:00', name: '검침 마감', skip: (s) => !s.inspection || s.inspection.done },
+  { time: '22:00', name: '야간 당직', skip: () => false },
+  { time: '08:00', name: '퇴근', skip: () => false },
+];
+
+const MEALS = [
+  { id: 'lunch', name: '점심시간', from: '12:00', until: '13:00' },
+  { id: 'dinner', name: '저녁시간', from: '18:00', until: '19:00' },
+];
+
+// 돌려주는 값: { text, urgent } 또는 null. urgent면 깜빡여 눈에 띄게 한다
+export function currentNotice(state) {
+  const { clock } = state;
+  if (state.phase !== 'work') return null;
+  const now = clock.minutes;
+
+  for (const meal of MEALS) {
+    if (!isBetween(clock, meal.from, meal.until) || state.shift.meals.includes(meal.id)) continue;
+    const left = Math.ceil(shiftMinute(meal.until) - now);
+    if (left <= MEAL_ENDING) return { text: `${meal.name} ${left}분 남음!`, urgent: true };
+    return { text: `${meal.name} · ${meal.until}까지`, urgent: false };
+  }
+
+  for (const e of UPCOMING) {
+    const left = Math.ceil(shiftMinute(e.time) - now);
+    if (left > 0 && left <= NOTICE_LEAD && !e.skip(state)) {
+      return { text: `${left}분 후 ${e.name}!`, urgent: left <= 5 };
+    }
+  }
+
+  if (state.inspection?.done && !state.shift.showered && isBetween(clock, '19:00', '08:00')) {
+    return { text: '샤워 가능', urgent: false };
+  }
+  return null;
 }

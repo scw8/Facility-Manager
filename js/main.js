@@ -542,7 +542,13 @@ function moveMenu({ move, pick }) {
   state.menuIndex = (state.menuIndex + move + options.length) % options.length;
 }
 
+const soon = (text) => () => showMessage(text, COLOR.INFO, 3);
+
 const schedule = createSchedule([
+  { time: '11:50', run: () => !state.shift.meals.includes('lunch') && soon('10분 후 점심시간!')() },
+  { time: '17:50', run: () => !state.shift.meals.includes('dinner') && soon('10분 후 저녁시간!')() },
+  { time: '18:50', run: soon('10분 후 검침 시작!') },
+  { time: '21:50', run: () => state.inspection && !state.inspection.done && soon('10분 후 검침 마감!')() },
   { time: '12:00', run: () => showMessage('점심시간입니다. 구내식당으로!', COLOR.INFO, 3.5) },
   { time: '13:00', run: () => showMessage('점심시간이 끝났습니다') },
   { time: '18:00', run: () => showMessage('저녁시간입니다. 구내식당으로!', COLOR.INFO, 3.5) },

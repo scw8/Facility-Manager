@@ -9,6 +9,7 @@ import { LIMITS } from '../systems/stats.js';
 import { workProgress } from '../systems/work.js';
 import { capacity, heldItem, itemName } from '../systems/inventory.js';
 import { drawIcon } from './icons.js';
+import { currentNotice } from '../systems/guide.js';
 import { SCREEN_W, SCREEN_H } from './renderer.js';
 import { drawMinimap, minimapRect } from './minimap.js';
 
@@ -358,13 +359,6 @@ function drawSlots(ctx, state) {
 
 // ----- 전체 HUD -----
 
-// 지금이 식사 시간이면 시계 옆에 표시할 이름
-function mealLabel(clock) {
-  if (isBetween(clock, '12:00', '13:00')) return '점심시간';
-  if (isBetween(clock, '18:00', '19:00')) return '저녁시간';
-  return null;
-}
-
 export function drawHudGraphics(ctx, state, map) {
   const { progress, effects, player, time } = state;
 
@@ -445,9 +439,17 @@ export function drawHudText(layer, state, map) {
 
   const mini = minimapRect(map);
   layer.text(formatTime(clock.minutes), HUD_MARGIN, HUD_MARGIN);
-  // 시계 오른쪽: 2배속 표시, 식사 시간
-  const tags = [clock.speed === 2 && '▶▶2배속', mealLabel(clock)].filter(Boolean);
-  if (tags.length) layer.text(tags.join(' · '), HUD_MARGIN + 48, HUD_MARGIN, { color: '#ffd27a' });
+  // 시계 오른쪽: 2배속 표시, 시간 알림 ("! 10분 후 점심시간!")
+  let tagX = HUD_MARGIN + 48;
+  if (clock.speed === 2) {
+    layer.text('▶▶', tagX, HUD_MARGIN, { color: '#ffd27a' });
+    tagX += 20;
+  }
+  const notice = currentNotice(state);
+  if (notice) {
+    const blinkOff = notice.urgent && Math.floor(state.time * 2) % 2 === 1;
+    layer.text(`! ${notice.text}`, tagX, HUD_MARGIN, { color: blinkOff ? '#a05a20' : notice.urgent ? '#ff8a4a' : '#ffd27a' });
+  }
   layer.text(formatDate(clock.day), HUD_MARGIN, HUD_MARGIN + 11, { size: HUD_FONT_SIZE_SMALL, color: '#c8d0c8' });
   layer.text(map.name, HUD_MARGIN, HUD_MARGIN + 19, { size: HUD_FONT_SIZE_SMALL, color: '#c8d0c8' });
   if (state.objective) {
