@@ -227,13 +227,14 @@ function b3b() {
   g.fill(8, 24, 6, 1, '%');
   g.set(0, AISLE_N, 'D');
   g.set(w - 1, AISLE_S, 'W');
-  g.put([[9, 8], [30, 16], [12, 16]], 'Q').put([[24, 8], [6, 16]], 'N');
+  g.put([[9, 8], [30, 16], [12, 16]], 'Q').put([[24, 8], [6, 16], [15, 16]], 'N');
   return {
     id: 'b3b',
     objects: [
       { x: 12, y: 16, seventh: true },
       { x: 24, y: 8, note: 'b3b1' },
       { x: 6, y: 16, note: 'b3b2' },
+      { x: 15, y: 16, note: 'b3b3' }, // 7번째 리더기 옆 (7번째 당직)
     ],
     name: '지하 3층 주차 구역',
     tiles: g.rows(),

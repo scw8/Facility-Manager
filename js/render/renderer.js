@@ -135,6 +135,10 @@ export function createRenderer(ctx) {
   }
 
   function wallTexture(map, hit, blinkOn, mood) {
+    // 아직 나타나지 않은 쪽지·리더기는 기둥으로 보인다
+    if ((hit.tile === TILE.TAG || hit.tile === TILE.NOTE) && map.objectAt(hit.cellX, hit.cellY)?.hidden) {
+      return TEXTURES[TILE.PILLAR][cellHash(hit.cellX, hit.cellY) % TEXTURES[TILE.PILLAR].length];
+    }
     if (hit.tile === TILE.TAG) {
       const status = mood.tagStatus ? mood.tagStatus(map.objectAt(hit.cellX, hit.cellY)) : 'off';
       if (status === 'green') return TEXTURES.tagGreen;

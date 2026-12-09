@@ -79,7 +79,8 @@ import {
   isPatrolMap,
   allTags,
 } from './systems/patrol.js';
-import { RULES, NOTES, PATROL_START, PATROL_DEADLINE, PATROL_SCORE, FAINT_EFFECT } from '../data/patrol.js';
+import { RULES, PATROL_START, PATROL_DEADLINE, PATROL_SCORE, FAINT_EFFECT, SEVENTH_ENDING } from '../data/patrol.js';
+import { createStory, applyStory, nightInfo, storyFinale, ruleLines, noteContent } from './systems/story.js';
 import {
   KIND_LABEL,
   isUnitMap,
@@ -157,6 +158,7 @@ const state = {
   inspection: null, // 오늘의 검침 데이터 (근무 시작 때 만든다)
   inspecting: null, // 검침 화면에서 보고 있는 지점 key
   patrol: createPatrol(), // 자정 당직 순찰
+  story: createStory(), // 당직 이야기 회차·결말 (js/systems/story.js)
   note: null, // 읽고 있는 쪽지 id ('rules'는 당직 시 주의사항)
   complaint: null, // 세대 민원 (js/systems/complaints.js)
   talk: null, // 주민 대화 { node, index }
@@ -171,7 +173,7 @@ const state = {
   // 게임을 멈추고 띄우는 화면:
   // 'intro' 시작 설명·도움말 | 'tip' 처음 안내 | 'wake' 기상 시각 | 'inspect' 검침 | 'storage' 공구실 | 'shop' 상점
   // 'report' 업무일지 | 'offday' 휴무일 | 'collapse' 쓰러짐 | 'fired' 해고 | 'note' 쪽지 | 'faint' 순찰 중 기절
-  // 'call' 민원 전화 | 'diagnose' 세대 설비 진단 | 'talk' 주민 대화 | 'map' 단지 지도
+  // 'call' 민원 전화 | 'diagnose' 세대 설비 진단 | 'talk' 주민 대화 | 'map' 단지 지도 | 'ending7' 7번째 리더기
   screen: 'intro',
   screenReturn: 'wake', // 설명·안내 화면을 닫으면 돌아갈 화면 (null이면 게임으로)
   introPage: 0,
@@ -257,6 +259,10 @@ const game = {
   commute: () => commute(),
   touchTag(tag) {
     const result = touchTag(state, tag);
+    if (result.violation === 'seventh' && storyFinale(state.story)) {
+      seventhEnding();
+      return;
+    }
     showMessage(result.text, result.violation ? COLOR.ALERT : COLOR.INFO, 2.5);
     if (result.violation) handleViolation(result.violation);
     if (result.done) finishPatrol();
@@ -480,12 +486,41 @@ function commute() {
 
 function beginPatrol() {
   if (state.phase !== 'work') return;
+  const { story } = state;
+  story.night += 1;
+  applyStory(story, world);
   startPatrol(state, world);
-  showMessage('자정 순찰 시작! 지하 2·3층 태그 리더기 6곳 (01:30까지)', COLOR.ALERT, 4);
-  if (!state.tipsSeen.includes('patrolRules')) {
-    state.tipsSeen.push('patrolRules');
-    game.openNote('rules');
-  }
+  const night = nightInfo(story);
+  showMessage(night?.start ?? '자정 순찰 시작! 지하 2·3층 태그 리더기 6곳 (01:30까지)', COLOR.ALERT, 4);
+  // 주의사항 종이가 바뀐 날(첫 당직 포함)에는 종이를 다시 펼친다
+  if (night?.sheet) game.openNote('rules');
+}
+
+// 7번째 당직 이후 7번째 리더기를 찍었다: 결말 '일곱'
+function seventhEnding() {
+  const patrol = state.patrol;
+  stopActivities();
+  patrol.active = false;
+  patrol.done = true;
+  patrol.event = null;
+  patrol.figure = null;
+  closeOpenLifts();
+  state.story.ending = 'seventh';
+  state.shift.notes.push('자정 순찰 7/6');
+  openScreen('ending7');
+}
+
+function wakeFromSeventh() {
+  const office = world.getMap('office');
+  state.clock.minutes = Math.max(state.clock.minutes, shiftMinute('06:00'));
+  applyEffect(state.stats, SEVENTH_ENDING.effect);
+  applyStory(state.story, world);
+  state.mapId = office.id;
+  state.riding = false;
+  Object.assign(state.player, { x: 7.5, y: 2.5, angle: Math.PI / 2 });
+  state.screen = null;
+  showMessage(SEVENTH_ENDING.wake, COLOR.ALERT, 5);
+  saveGame(state, world);
 }
 
 function finishPatrol() {
@@ -494,6 +529,11 @@ function finishPatrol() {
   addExp(state.progress, PATROL_SCORE.done.exp);
   applyEffect(stats, { reputation: PATROL_SCORE.done.reputation });
   shift.notes.push(`자정 순찰 완료 (경험치 +${PATROL_SCORE.done.exp}, 규칙 위반 ${state.patrol.violations}회)`);
+  // 7번째 당직을 7번째 리더기 없이 마쳤다: 결말 '여섯'
+  if (storyFinale(state.story)) {
+    state.story.ending = 'six';
+    applyStory(state.story, world);
+  }
 }
 
 function patrolDeadline() {
@@ -687,6 +727,9 @@ function advanceScreen() {
       return;
     case 'faint':
       wakeFromFaint();
+      return;
+    case 'ending7':
+      wakeFromSeventh();
       return;
     case 'map':
       state.screen = null;
@@ -941,15 +984,16 @@ function screenContent(kind) {
       return {
         title: RULES.title,
         subtitle: '사무실 벽에 붙은 종이',
-        lines: RULES.lines.map(({ text }) => ({ text, size: 6 })),
+        lines: ruleLines(state.story).map(({ text, hand }) => ({ text, size: 6, color: hand ? '#a02018' : undefined })),
         action: '닫기',
         closable: true,
       };
     }
+    const note = noteContent(state.story, state.note);
     return {
       title: '쪽지',
-      subtitle: '기둥에 테이프로 붙어 있다. 손글씨다',
-      lines: (NOTES[state.note] ?? ['…']).map((text) => ({ text, size: 8, color: '#3a3040' })),
+      subtitle: note.sub ?? '기둥에 테이프로 붙어 있다. 손글씨다',
+      lines: note.lines.map((text) => ({ text, size: 8, color: '#3a3040' })),
       action: '그 자리에 둔다',
       closable: true,
     };
@@ -992,6 +1036,15 @@ function screenContent(kind) {
       lines: scene.lines.map((text) => ({ text: `"${text}"`, size: 7 })),
       options: scene.options.map((o) => ({ label: o.label, desc: o.desc ?? '' })),
       selected: state.menuIndex,
+    };
+  }
+
+  if (kind === 'ending7') {
+    return {
+      title: SEVENTH_ENDING.title,
+      subtitle,
+      lines: SEVENTH_ENDING.lines.map((text) => ({ text, size: 8, color: '#3a3040' })),
+      action: '…',
     };
   }
 
@@ -1466,6 +1519,7 @@ if (loadGame(state, world)) {
   for (let i = 0; i < INITIAL_FAULTS; i++) world.spawnFault();
 }
 
+applyStory(state.story, world); // 이번 회차에 맞게 쪽지·7번째 리더기를 숨기거나 드러낸다
 syncSpeedButtons();
 
 // 개발용: 주소에 ?debug를 붙이면 콘솔에서 상태를 보고 프레임을 직접 돌릴 수 있다

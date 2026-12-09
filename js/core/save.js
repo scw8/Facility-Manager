@@ -53,6 +53,7 @@ function snapshot(state, world) {
     inspection: state.inspection,
     patrol: { ...state.patrol, event: null, figure: null },
     note: state.note,
+    story: state.story,
     complaint: state.complaint,
     talk: state.talk,
     riding: state.riding,
@@ -104,6 +105,7 @@ export function loadGame(state, world) {
   state.inspection = data.inspection ?? null;
   if (data.patrol) state.patrol = data.patrol;
   state.note = data.note ?? null;
+  if (data.story) state.story = data.story;
   state.complaint = data.complaint ?? null;
   state.talk = data.talk ?? null;
   state.riding = !!data.riding && /^b\d/.test(data.mapId);

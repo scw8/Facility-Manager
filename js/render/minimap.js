@@ -80,7 +80,7 @@ export function drawMinimap(ctx, map, player, time, view = {}) {
       }
       const tile = map.tileAt(x, y);
       if (isFloorTile(tile)) continue;
-      let color = TILE_COLORS[tile];
+      let color = map.objectAt(x, y)?.hidden ? TILE_COLORS[TILE.PILLAR] : TILE_COLORS[tile];
       if (map.objectAt(x, y)?.type === 'leak') color = blinkOn ? '#3aa0ff' : '#10305a';
       if (tile === TILE.PANEL) {
         const { state } = map.objectAt(x, y);

@@ -3,6 +3,7 @@
 // 규칙을 세 번 어기면 기절한다. 규칙 문구와 쪽지는 data/patrol.js.
 
 import { PATROL_TAGS, VIOLATION_EFFECTS } from '../../data/patrol.js';
+import { eventPool } from './story.js';
 
 const EVENT_GAP = [18, 34]; // 이벤트 사이 간격 (현실 초)
 const RED_MINUTES = 15; // 빨간불이 켜져 있는 시간 (게임 분)
@@ -59,6 +60,7 @@ export function tagStatus(state, tag) {
   const patrol = state.patrol;
   if (!patrol?.active) return 'off';
   const key = tagKey(tag);
+  if (tag.hidden) return 'off';
   if (patrol.tagged.includes(key) || (tag.seventh && patrol.seventh)) return 'done';
   if ((patrol.red[key] ?? 0) > state.clock.minutes) return 'red';
   return 'green';
@@ -169,9 +171,11 @@ function startEvent(state, api) {
     (o) => o.type === 'door' && o.label?.includes('엘리베이터') &&
       Math.hypot(o.x - state.player.x, o.y - state.player.y) < 16
   );
-  const options = ['call', 'blackout', 'red', 'glimpse'];
-  if (lifts.length) options.push('elevator', 'elevator');
-  if (!patrol.radio) options.push('radio');
+  // 이번 당직 회차까지 풀린 사건만 일어난다 (story.js)
+  const pool = eventPool(state.story ?? { night: 99 });
+  const options = pool.filter((t) => !['elevator', 'radio'].includes(t));
+  if (lifts.length && pool.includes('elevator')) options.push('elevator', 'elevator');
+  if (!patrol.radio && pool.includes('radio')) options.push('radio');
   const type = pick(options);
 
   if (type === 'call') {
