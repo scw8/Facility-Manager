@@ -16,10 +16,12 @@ const KEY_BINDINGS = {
 
 const INTERACT_KEYS = new Set(['KeyE', 'Space']);
 
-export function setupInput({ onInteract, onMenu, onWheel, onTap, onHelp, onBack, onSpeed, onMute, onBike, onMap }) {
+export function setupInput({ onInteract, onMenu, onWheel, onTap, onHelp, onBack, onSpeed, onMute, onBike, onMap, onPause }) {
   const input = { forward: false, back: false, left: false, right: false, use: false };
 
   window.addEventListener('keydown', (e) => {
+    // 닉네임 입력 칸에 글자를 치는 중에는 게임 조작으로 받지 않는다
+    if (e.target instanceof HTMLInputElement) return;
     const action = KEY_BINDINGS[e.code];
     if (action) {
       input[action] = true;
@@ -79,7 +81,7 @@ export function setupInput({ onInteract, onMenu, onWheel, onTap, onHelp, onBack,
     button.addEventListener('pointerleave', release);
   }
 
-  const BUTTONS = { 'mute-btn': onMute, 'speed-btn': onSpeed, 'bike-btn': onBike, 'map-btn': onMap };
+  const BUTTONS = { 'mute-btn': onMute, 'speed-btn': onSpeed, 'bike-btn': onBike, 'map-btn': onMap, 'pause-btn': onPause };
   for (const [cls, run] of Object.entries(BUTTONS)) {
     for (const button of document.querySelectorAll(`.${cls}`)) {
       button.addEventListener('click', (e) => {

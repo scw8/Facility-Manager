@@ -145,6 +145,8 @@ const renderer = createRenderer(viewCtx);
 const textLayer = createTextLayer(document.getElementById('hud-text'), viewCanvas);
 const world = createWorld();
 
+const DEFAULT_NICKNAME = '김상덕'; // 닉네임을 비워 두면 쓰는 이름
+
 const state = {
   mapId: START_MAP_ID,
   player: { ...world.getMap(START_MAP_ID).spawn, walked: 0 },
@@ -174,7 +176,9 @@ const state = {
   // 'intro' 시작 설명·도움말 | 'tip' 처음 안내 | 'wake' 기상 시각 | 'inspect' 검침 | 'storage' 공구실 | 'shop' 상점
   // 'report' 업무일지 | 'offday' 휴무일 | 'collapse' 쓰러짐 | 'fired' 해고 | 'note' 쪽지 | 'faint' 순찰 중 기절
   // 'call' 민원 전화 | 'diagnose' 세대 설비 진단 | 'talk' 주민 대화 | 'map' 단지 지도 | 'ending7' 7번째 리더기
+  // 'pause' 일시정지(Esc) | 'name' 새 게임 닉네임 입력
   screen: 'intro',
+  nickname: DEFAULT_NICKNAME, // 새 게임에서 정하는 시설기사 이름
   screenReturn: 'wake', // 설명·안내 화면을 닫으면 돌아갈 화면 (null이면 게임으로)
   introPage: 0,
   tip: null, // 지금 보여주는 안내 id
@@ -461,7 +465,7 @@ function commute() {
     state.shift.notes.push(`지각 ${late}분 (평판 ${penalty})`);
     showMessage(`${late}분 지각했다…`, COLOR.ALERT, 4);
   } else {
-    showMessage(`${formatDate(state.clock.day)} 출근. 오늘도 안전 근무!`, COLOR.INFO, 3.5);
+    showMessage(`${formatDate(state.clock.day)} 출근. ${nick()} 기사, 오늘도 안전 근무!`, COLOR.INFO, 3.5);
   }
 
   // 남은 고장은 오늘 새로 접수된 것으로 본다 (쉬는 동안의 방치 감점이 한꺼번에 쏟아지지 않게)
@@ -586,6 +590,50 @@ function restartGame() {
   window.location.reload();
 }
 
+// ----- 닉네임 -----
+
+const NICKNAME_MAX = 8;
+const nameInput = document.getElementById('name-input');
+
+const nick = () => state.nickname || DEFAULT_NICKNAME;
+
+// 대사 속 "기사님"을 "김상덕 기사님"처럼 부른다
+function personalize(text) {
+  if (typeof text !== 'string' || !text.includes('기사님') || text.includes(`${nick()} 기사님`)) return text;
+  return text.replace('기사님', `${nick()} 기사님`);
+}
+
+function personalizeContent(content) {
+  return {
+    ...content,
+    lines: content.lines?.map((line) => (typeof line === 'string' ? personalize(line) : { ...line, text: personalize(line.text) })),
+  };
+}
+
+function openNameScreen() {
+  state.screen = 'name';
+  nameInput.value = nick();
+  nameInput.hidden = false;
+  nameInput.focus();
+  nameInput.select();
+}
+
+function submitName() {
+  const name = nameInput.value.trim().slice(0, NICKNAME_MAX);
+  state.nickname = name || DEFAULT_NICKNAME;
+  nameInput.hidden = true;
+  nameInput.blur();
+  state.screen = 'intro';
+  state.introPage = 0;
+}
+
+nameInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing) {
+    e.preventDefault();
+    submitName();
+  }
+});
+
 function openScreen(kind) {
   state.screen = kind;
   state.menuIndex = 0;
@@ -637,7 +685,13 @@ function syncMuteButtons() {
 
 // Esc: 공구실 보관함·쇼핑·도움말처럼 닫을 수 있는 창을 닫는다
 function closeScreen() {
-  if (state.screen === 'storage') state.screen = null;
+  if (!state.screen) {
+    // 열린 창이 없으면 일시정지
+    if (!state.transition) openScreen('pause');
+    return;
+  }
+  if (state.screen === 'pause') state.screen = null;
+  else if (state.screen === 'storage') state.screen = null;
   else if (state.screen === 'shop') openScreen('offday');
   else if (state.screen === 'intro' || state.screen === 'tip') closeGuide();
   else if (state.screen === 'note' || state.screen === 'diagnose' || state.screen === 'map') state.screen = null;
@@ -690,6 +744,18 @@ function setTimeoutMessage(text) {
 const CLOSE = 'close';
 const SHOP_OPTION = { id: 'shop', label: '인터넷 쇼핑', desc: '시간을 쓰지 않음' };
 
+// Esc 일시정지 메뉴
+const PAUSE_OPTIONS = ['resume', 'help', 'mute', 'restart'];
+
+function choosePause(id) {
+  if (id === 'resume') state.screen = null;
+  else if (id === 'help') openHelp();
+  else if (id === 'mute') {
+    toggleMute();
+    syncMuteButtons();
+  } else if (id === 'restart' && window.confirm('저장된 진행 상황을 지우고 처음부터 시작할까요?')) restartGame();
+}
+
 const INSPECT_OPTIONS = [
   { label: '정상', desc: '이상 없음' },
   { label: '이상', desc: '이상 보고' },
@@ -703,6 +769,7 @@ function screenOptions() {
   }
   if (state.screen === 'storage') return [...STORAGES[state.storage].items, CLOSE];
   if (state.screen === 'shop') return [...SHOP_ITEMS, CLOSE];
+  if (state.screen === 'pause') return PAUSE_OPTIONS;
   if (state.screen === 'diagnose') return diagnoseOptions();
   if (state.screen === 'talk') return talkScene(state.complaint, state.talk).options;
   return null;
@@ -712,6 +779,9 @@ function screenOptions() {
 function advanceScreen() {
   const options = screenOptions();
   switch (state.screen) {
+    case 'name':
+      submitName();
+      return;
     case 'intro':
       if (state.introPage < INTRO_PAGES.length - 1) {
         state.introPage += 1;
@@ -733,6 +803,9 @@ function advanceScreen() {
       return;
     case 'map':
       state.screen = null;
+      return;
+    case 'pause':
+      choosePause(options[state.menuIndex]);
       return;
     case 'call':
       acceptComplaint(state);
@@ -922,7 +995,7 @@ function screenContent(kind) {
       lines.push({ text: `고장 방치 ${shift.neglected}회 (평판 감점)`, color: '#a83020' });
     }
     for (const note of shift.notes) lines.push({ text: note, color: '#a83020' });
-    return { title: '업무일지', subtitle, lines: lines.slice(0, 8), action: '퇴근하기' };
+    return { title: `업무일지 · ${nick()}`, subtitle, lines: lines.slice(0, 8), action: '퇴근하기' };
   }
 
   if (kind === 'collapse') {
@@ -1005,7 +1078,7 @@ function screenContent(kind) {
       title: hasItem(state, 'radio') && state.mapId !== 'office' ? '무전 · 민원 접수' : '민원 전화',
       subtitle: hasItem(state, 'radio') && state.mapId !== 'office' ? `치지직… 사무실에서 돌려 준 전화 · ${formatTime(clock.minutes)}` : `따르릉… · ${formatTime(clock.minutes)}`,
       lines: [
-        { text: `"여보세요, ${unitName(c)}인데요."`, size: 7 },
+        { text: `"여보세요, ${nick()} 기사님이죠? ${unitName(c)}인데요."`, size: 7 },
         { text: `"${c.symptom}"`, size: 7 },
         { text: `${KIND_LABEL[c.kind]} · ${c.bldg}동 엘리베이터로 ${c.floor}층`, color: '#5a5648' },
         { text: c.kind === 'heating' ? '난방: 주방 싱크대 아래 분배기를 본다' : '수압: 현관 계량기함 감압밸브를 본다', color: '#5a5648' },
@@ -1036,6 +1109,31 @@ function screenContent(kind) {
       lines: scene.lines.map((text) => ({ text: `"${text}"`, size: 7 })),
       options: scene.options.map((o) => ({ label: o.label, desc: o.desc ?? '' })),
       selected: state.menuIndex,
+    };
+  }
+
+  if (kind === 'name') {
+    return {
+      title: '시설기사 이름',
+      subtitle: '관리사무소 근무표에 적을 이름 (최대 8글자)',
+      lines: [{ text: '주민과 무전이 이 이름으로 부른다.', color: '#5a5648' }],
+      action: 'Enter로 시작',
+    };
+  }
+
+  if (kind === 'pause') {
+    return {
+      title: '일시정지',
+      subtitle: `${formatDate(clock.day)} · ${formatTime(clock.minutes)} · 시간이 멈춰 있다`,
+      lines: [],
+      options: [
+        { label: '계속하기', desc: 'Esc' },
+        { label: '도움말', desc: '조작·규칙' },
+        { label: isMuted() ? '소리 켜기' : '소리 끄기', desc: 'M' },
+        { label: '처음부터', desc: '저장을 지운다' },
+      ],
+      selected: state.menuIndex,
+      closable: true,
     };
   }
 
@@ -1163,6 +1261,7 @@ const input = setupInput({
     else if (e.pick !== undefined) selectSlot(state, e.pick);
   },
   onHelp: openHelp,
+  onPause: closeScreen,
   onMap() {
     if (state.screen === 'map') {
       state.screen = null;
@@ -1464,7 +1563,7 @@ function draw() {
     textLayer.clear();
     drawSiteMapText(textLayer, world, state, state.mapFloor);
   } else if (state.screen) {
-    const content = screenContent(state.screen);
+    const content = personalizeContent(screenContent(state.screen));
     drawScreenGraphics(viewCtx, content);
     textLayer.clear();
     drawScreenText(textLayer, content);
@@ -1512,11 +1611,12 @@ if (loadGame(state, world)) {
     state.mapId = 'office';
     Object.assign(state.player, world.getMap('office').spawn);
   }
-  if (state.screen === 'map') state.screen = null;
+  if (state.screen === 'map' || state.screen === 'pause') state.screen = null;
   if (!state.screen) showMessage('이어서 진행합니다', COLOR.INFO, 3);
 } else {
-  // 새 게임: 첫 근무일 아침, 기상 시각을 고르는 화면부터 시작한다
+  // 새 게임: 이름을 정하고, 첫 근무일 아침 기상 시각을 고르는 화면부터 시작한다
   for (let i = 0; i < INITIAL_FAULTS; i++) world.spawnFault();
+  openNameScreen();
 }
 
 applyStory(state.story, world); // 이번 회차에 맞게 쪽지·7번째 리더기를 숨기거나 드러낸다

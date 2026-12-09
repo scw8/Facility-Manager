@@ -190,7 +190,7 @@ function startEvent(state, api) {
     api.message('어디선가 엘리베이터 문이 열리는 소리가 난다', true);
   } else if (type === 'radio') {
     patrol.radio = true;
-    api.message('무전: "여기 사무실. 순찰 중단하고 바로 복귀하세요."', true);
+    api.message(`무전: "${state.nickname || '김상덕'} 씨, 여기 사무실. 순찰 중단하고 바로 복귀하세요."`, true);
   } else if (type === 'red') {
     const tags = api.tags().filter((t) => !t.seventh && !patrol.tagged.includes(tagKey(t)));
     if (tags.length) patrol.red[tagKey(pick(tags))] = state.clock.minutes + RED_MINUTES;
@@ -202,7 +202,7 @@ function startEvent(state, api) {
 // 이벤트가 화면 아래 안내를 대신할 때 (누가 부를 때)
 export function patrolPrompt(state) {
   const ev = state.patrol?.event;
-  if (ev?.type === 'call' && !ev.violated) return '누군가 당신 이름을 부른다…  [E] 대답하기';
+  if (ev?.type === 'call' && !ev.violated) return `"${state.nickname || '김상덕'} 씨…" 누군가 이름을 부른다  [E] 대답하기`;
   return null;
 }
 

@@ -107,6 +107,12 @@ export function createTextLayer(canvas, viewCanvas) {
       ctx.fillText(str, drawX, drawY);
       ctx.globalAlpha = 1;
     },
+
+    // 글자 폭 (게임 화면 320×200 기준 픽셀)
+    width(str, size = HUD_FONT_SIZE) {
+      ctx.font = `${fontPixels(size)}px "${HUD_FONT}", ui-monospace, Menlo, monospace`;
+      return ctx.measureText(str).width / scale;
+    },
   };
 }
 
@@ -537,8 +543,11 @@ export function drawHudText(layer, state, map) {
   // 좌측 하단 캐릭터 상태 묶음
   const small = HUD_FONT_SIZE_SMALL;
   const { stats } = state;
-  layer.text(RANKS[progress.rank], HUD_MARGIN, RANK_Y, { color: '#ffe046', size: small });
-  layer.text(`평판 ${Math.round(stats.reputation)}`, GAUGE_LABEL_X + 10, RANK_Y, {
+  // 닉네임 + 직급 ("김상덕 시설기사"), 평판은 그 아래 줄
+  const nick = state.nickname || '김상덕';
+  layer.text(nick, HUD_MARGIN, RANK_Y - 9, { size: small });
+  layer.text(RANKS[progress.rank], HUD_MARGIN + layer.width(`${nick} `, small), RANK_Y - 9, { color: '#ffe046', size: small });
+  layer.text(`평판 ${Math.round(stats.reputation)}`, HUD_MARGIN, RANK_Y, {
     color: stats.reputation <= 20 ? '#ff7a5c' : '#f2f2e6',
     size: small,
   });

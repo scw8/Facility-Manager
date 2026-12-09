@@ -65,6 +65,7 @@ function snapshot(state, world) {
     introPage: state.introPage,
     tip: state.tip,
     tipsSeen: state.tipsSeen,
+    nickname: state.nickname,
     tipQueue: state.tipQueue,
     inspecting: state.inspecting,
     menuIndex: state.menuIndex,
@@ -117,6 +118,7 @@ export function loadGame(state, world) {
   state.introPage = data.introPage ?? 0;
   state.tip = data.tip ?? null;
   state.tipsSeen = data.tipsSeen ?? [];
+  if (data.nickname) state.nickname = data.nickname;
   state.tipQueue = data.tipQueue ?? [];
   state.inspecting = data.inspecting ?? null;
   state.menuIndex = data.menuIndex ?? 0;
