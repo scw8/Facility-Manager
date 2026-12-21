@@ -728,6 +728,89 @@ function paintFigure(put) {
   put(17, 6, 236, 232, 220);
 }
 
+// ----- 당직 이야기 (data/story.js) -----
+
+// 바닥에 떨어진 수첩 쪽지: 스프라이트 맨 아래에 구겨진 종이
+function paintPaper(put) {
+  for (let y = 27; y < 31; y++) {
+    for (let x = 12; x < 21; x++) {
+      if ((x + y) % 7 === 0 && y === 27) continue; // 구겨진 가장자리
+      const crease = (x * 3 + y * 5) % 4 === 0 ? -26 : 0;
+      put(x, y, 196 + crease, 190 + crease, 168 + crease);
+    }
+  }
+  put(14, 28, 70, 70, 90); // 글씨 자국
+  put(15, 28, 70, 70, 90);
+  put(17, 29, 70, 70, 90);
+  put(18, 29, 70, 70, 90);
+}
+
+// 숨바꼭질하는 아이: 노란 우비, 작은 키, 하얀 얼굴에 까만 눈
+function paintChild(put) {
+  const coat = [150, 128, 36];
+  for (let y = 13; y < 21; y++) {
+    for (let x = 12; x < 20; x++) {
+      const dx = x - 15.5;
+      const dy = y - 17;
+      if (dx * dx + dy * dy * 1.1 < 14) put(x, y, ...(y < 15 ? coat : [214, 210, 200]));
+    }
+  }
+  put(14, 17, 0, 0, 0);
+  put(17, 17, 0, 0, 0);
+  put(14, 18, 0, 0, 0);
+  put(17, 18, 0, 0, 0);
+  for (let y = 21; y < 32; y++) {
+    const half = y < 23 ? 3 + (y - 21) : 5;
+    for (let x = 16 - half; x < 16 + half; x++) put(x, y, ...coat);
+  }
+}
+
+// 먼저 순찰하던 경비: 남색 근무복과 모자, 잿빛 얼굴, 웃는 입. 결말 '여섯' 뒤에는 노란 안전모
+function paintGuard(put, helmet) {
+  const uniform = [30, 36, 64];
+  const face = [206, 204, 194]; // 밝은 픽셀이라 어둠 속에서도 하얗게 떠 보인다
+  for (let y = 3; y < 11; y++) {
+    for (let x = 12; x < 20; x++) {
+      const dx = x - 15.5;
+      const dy = y - 7;
+      if (dx * dx + dy * dy * 1.2 < 15) put(x, y, ...face);
+    }
+  }
+  const cap = helmet ? [214, 180, 30] : [24, 28, 50];
+  for (let x = 11; x < 21; x++) put(x, 3, ...cap);
+  for (let x = 12; x < 20; x++) put(x, 2, ...cap);
+  if (!helmet) for (let x = 10; x < 15; x++) put(x, 4, ...cap); // 모자 챙
+  put(14, 6, 240, 240, 230); // 어둠 속에서 빛나는 눈
+  put(17, 6, 240, 240, 230);
+  for (let x = 13; x < 19; x++) put(x, 9, 20, 10, 10); // 귀까지 찢어진 웃음
+  put(12, 8, 20, 10, 10);
+  put(19, 8, 20, 10, 10);
+  for (let y = 11; y < 32; y++) {
+    const half = y < 13 ? 4 + (y - 11) : 6;
+    for (let x = 16 - half; x < 16 + half; x++) put(x, y, ...uniform);
+  }
+  for (let y = 13; y < 26; y++) {
+    put(9, y, ...uniform);
+    put(22, y, ...uniform);
+  }
+  put(13, 14, 200, 170, 60); // 명찰
+  put(14, 14, 200, 170, 60);
+}
+
+// 열린 엘리베이터 안에 선 B4의 인부. look이면 이쪽으로 고개를 돌렸다
+function paintElevatorWorker(put, rect, look) {
+  paintElevatorOpen(put, rect);
+  rect(13, 10, 7, 2, 120, 100, 30); // 바랜 안전모
+  rect(14, 9, 5, 1, 120, 100, 30);
+  rect(14, 12, 5, 4, 50, 46, 44); // 얼굴
+  rect(12, 16, 9, 16, 34, 32, 30); // 작업복
+  rect(12, 20, 9, 1, 110, 110, 70); // 반사띠
+  if (look) {
+    put(15, 13, 250, 250, 240);
+    put(17, 13, 250, 250, 240);
+  }
+}
+
 // 주방 싱크대 아래 난방 분배기: 하부장 문을 열어 둔 모습. 황동 헤더 + 방마다 밸브·구동기
 function paintManifold(put, rect) {
   paintWallpaper(put, rect);
@@ -849,6 +932,12 @@ export const TEXTURES = {
   rulesSheet: createTexture(paintRulesSheet, WEAR.wallpaper),
   elevatorOpen: createTexture(paintElevatorOpen, WEAR.panel),
   figure: createTexture(paintFigure),
+  paper: createTexture(paintPaper),
+  ghostChild: createTexture(paintChild),
+  ghostGuard: createTexture((p) => paintGuard(p, false)),
+  ghostGuardHelmet: createTexture((p) => paintGuard(p, true)),
+  elevatorWorker: createTexture((p, r) => paintElevatorWorker(p, r, false), WEAR.panel),
+  elevatorWorkerLook: createTexture((p, r) => paintElevatorWorker(p, r, true), WEAR.panel),
   [TILE.MANIFOLD]: [createTexture(paintManifold, WEAR.device)],
   [TILE.PRV]: [createTexture(paintPrv, WEAR.device)],
   [TILE.PHONE]: [createTexture((p, r) => paintPhone(p, r, false), WEAR.wallpaper)],

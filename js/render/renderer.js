@@ -135,10 +135,6 @@ export function createRenderer(ctx) {
   }
 
   function wallTexture(map, hit, blinkOn, mood) {
-    // 아직 나타나지 않은 쪽지·리더기는 기둥으로 보인다
-    if ((hit.tile === TILE.TAG || hit.tile === TILE.NOTE) && map.objectAt(hit.cellX, hit.cellY)?.hidden) {
-      return TEXTURES[TILE.PILLAR][cellHash(hit.cellX, hit.cellY) % TEXTURES[TILE.PILLAR].length];
-    }
     if (hit.tile === TILE.TAG) {
       const status = mood.tagStatus ? mood.tagStatus(map.objectAt(hit.cellX, hit.cellY)) : 'off';
       if (status === 'green') return TEXTURES.tagGreen;
@@ -148,7 +144,11 @@ export function createRenderer(ctx) {
     }
     if (hit.tile === TILE.PHONE && mood.phoneRinging && blinkOn) return TEXTURES.phoneRinging;
     if (hit.tile === TILE.NOTE && map.objectAt(hit.cellX, hit.cellY)?.note === 'rules') return TEXTURES.rulesSheet;
-    if (hit.tile === TILE.ELEVATOR && map.objectAt(hit.cellX, hit.cellY)?.open) return TEXTURES.elevatorOpen;
+    if (hit.tile === TILE.ELEVATOR && map.objectAt(hit.cellX, hit.cellY)?.open) {
+      // B4의 인부가 안에 서 있을 때 (mood.liftGhost: 'still' | 'look')
+      if (mood.liftGhost) return mood.liftGhost === 'look' ? TEXTURES.elevatorWorkerLook : TEXTURES.elevatorWorker;
+      return TEXTURES.elevatorOpen;
+    }
     if (hit.tile === TILE.PIT && map.objectAt(hit.cellX, hit.cellY).leaking) {
       return TEXTURES.pitLeak;
     }

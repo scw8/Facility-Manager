@@ -566,3 +566,44 @@ export function drawHudText(layer, state, map) {
   }
   layer.text(expLabel, EXP_BAR.x + EXP_BAR.w + 3, EXP_BAR.y - 1, { color: '#a8f0a8', size: small });
 }
+
+// ----- 깜짝 연출: 화면 가득 얼굴 (이름을 부르는 여자) -----
+// 320×200 화면에 직접 그린다. 처음 0.15초는 하얗게 번쩍인다
+export function drawScare(ctx, scare, time) {
+  const t = 0.7 - scare.timer;
+  if (t < 0.08) {
+    ctx.fillStyle = '#f4f0e8';
+    ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+    return;
+  }
+  const jitter = Math.sin(time * 90) * 3;
+  const cx = SCREEN_W / 2 + jitter;
+  ctx.fillStyle = '#050405';
+  ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+  // 긴 머리
+  ctx.fillStyle = '#0c0a0c';
+  ctx.fillRect(cx - 120, 0, 240, SCREEN_H);
+  // 얼굴 (세로로 긴 타원을 줄로 쌓는다)
+  for (let y = 10; y < 196; y += 2) {
+    const dy = (y - 104) / 96;
+    const half = Math.sqrt(Math.max(0, 1 - dy * dy)) * 78;
+    const shade = 200 - Math.abs(dy) * 50;
+    ctx.fillStyle = `rgb(${shade}, ${shade - 6}, ${shade - 14})`;
+    ctx.fillRect(cx - half, y, half * 2, 2);
+  }
+  // 앞머리가 얼굴을 반쯤 가린다
+  ctx.fillStyle = '#0c0a0c';
+  for (let i = 0; i < 14; i++) ctx.fillRect(cx - 80 + i * 12, 0, 7, 40 + ((i * 37) % 60));
+  // 까만 눈구멍과 하얀 눈동자
+  ctx.fillStyle = '#000';
+  ctx.fillRect(cx - 52, 82, 34, 22);
+  ctx.fillRect(cx + 18, 82, 34, 22);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(cx - 37, 90, 4, 4);
+  ctx.fillRect(cx + 33, 90, 4, 4);
+  // 벌어진 입
+  ctx.fillStyle = '#100204';
+  ctx.fillRect(cx - 18, 140, 36, 38);
+  ctx.fillStyle = '#3a0a0c';
+  ctx.fillRect(cx - 12, 150, 24, 22);
+}

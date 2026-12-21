@@ -14,7 +14,7 @@ export const SITE_FLOORS = [
 // 지금 있는 곳의 층 (사무실·세대 등 지상은 지하 1층 지도를 연다)
 export function floorOf(mapId) {
   const m = /^b(\d)/.exec(mapId);
-  return m ? Number(m[1]) - 1 : 0;
+  return m ? Math.min(Number(m[1]) - 1, SITE_FLOORS.length - 1) : 0;
 }
 
 const CELL = 3;

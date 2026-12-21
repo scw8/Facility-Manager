@@ -168,11 +168,33 @@ const SFX = {
     tone({ freq: 55, dur: 0.16, vol: 0.22 });
     tone({ freq: 50, dur: 0.18, vol: 0.16, when: 0.22 });
   },
+  // 귀신 깜짝 연출: 날카로운 비명 + 낮은 충격음
+  scream: () => {
+    for (const f of [880, 932, 1245]) tone({ freq: f, type: 'sawtooth', dur: 0.9, vol: 0.09, slide: f * 0.6, attack: 0.005 });
+    noise({ dur: 0.8, vol: 0.3, freq: 4000, slide: 800, attack: 0.003 });
+    tone({ freq: 60, dur: 0.6, vol: 0.35, slide: 30 });
+  },
+  // 기둥 쪽에서 숫자 세는 아이 목소리 (속삭임 세 번)
+  count: () => {
+    for (let i = 0; i < 3; i++) {
+      noise({ dur: 0.28, vol: 0.09, filter: 'bandpass', freq: 1600 + i * 120, q: 8, attack: 0.05, when: i * 0.55, pan: 0.5 });
+    }
+  },
+  // 바닥 종이가 바스락거리는 소리
+  rustle: (vol) => {
+    noise({ dur: 0.12, vol: 0.06 * vol, filter: 'highpass', freq: 3000, attack: 0.01 });
+    noise({ dur: 0.1, vol: 0.05 * vol, filter: 'highpass', freq: 4200, attack: 0.01, when: 0.13 });
+  },
   faint: () => {
     tone({ freq: 200, type: 'sawtooth', dur: 2.5, vol: 0.08, slide: 25, attack: 0.2 });
     noise({ dur: 2.5, vol: 0.08, freq: 800, slide: 60, attack: 0.4 });
   },
 };
+
+// 게임 쪽에서 바로 내는 효과음 (귀신 깜짝 연출 등)
+export function playSfx(name) {
+  if (ac?.state === 'running') SFX[name]?.();
+}
 
 // ----- 환경음: 형광등 웅웅, 환기 소음 -----
 
@@ -212,7 +234,7 @@ function setAmbient(hum, air, airFreq) {
 // ----- 상태를 보고 소리 내기 -----
 
 const last = {};
-const timers = { step: 0, drip: 0, heart: 0, whisper: 0, stalker: 0, work: 0, phone: 0 };
+const timers = { step: 0, drip: 0, heart: 0, whisper: 0, stalker: 0, work: 0, phone: 0, rustle: 0 };
 
 const isUnderground = (mapId) => /^b\d/.test(mapId);
 
@@ -223,6 +245,7 @@ export function updateAudio(state, world, dt) {
 
   // 환경음: 지하는 환기 소음이 크고, 순찰 중엔 형광등이 거의 꺼져 웅웅거림 대신 낮은 울림
   if (state.screen && !['note', 'storage', 'inspect', 'diagnose', 'talk', 'call', 'map'].includes(state.screen)) setAmbient(0, 0.01, 150);
+  else if (patrolHere && patrol.event?.type === 'guard' && patrol.event.phase !== 'steps') setAmbient(0, 0, 60); // 돌아보기 전의 정적
   else if (patrolHere) setAmbient(0.004, 0.09, 90);
   else if (isUnderground(state.mapId)) setAmbient(0.012, 0.05, 200);
   else if (state.mapId === 'home') setAmbient(0, 0.008, 300);
@@ -316,7 +339,8 @@ export function updateAudio(state, world, dt) {
     if (violations >= 3) SFX.faint();
   }
   last.violations = violations;
-  const figure = !!patrol?.figure;
+  // 등 뒤의 경비·기둥 뒤 아이는 조용히 나타난다 (돌아볼 때 비명)
+  const figure = !!patrol?.figure && !patrol.figure.keep && !patrol.figure.peek;
   if (figure && !last.figure) SFX.stinger();
   last.figure = figure;
 
@@ -341,11 +365,31 @@ export function updateAudio(state, world, dt) {
       SFX.whisper();
     }
   }
+  // 경비 귀신: 등 뒤에서 따라오는 발소리
+  if (evType === 'guard' && ev.phase === 'steps') {
+    timers.stalker -= dt;
+    if (timers.stalker <= 0) {
+      timers.stalker = 0.5;
+      noise({ dur: 0.08, vol: 0.1, freq: 600 });
+      tone({ freq: 80, dur: 0.09, vol: 0.07 });
+    }
+  }
   if (evType === 'blackout') {
     timers.stalker -= dt;
     if (timers.stalker <= 0) {
       timers.stalker = 0.55;
       SFX.stalker();
+    }
+  }
+
+  // 바닥에 떨어진 수첩 쪽지 근처: 바스락
+  const drop = state.story?.drop;
+  if (drop && drop.mapId === state.mapId) {
+    const dist = Math.hypot(drop.x - state.player.x, drop.y - state.player.y);
+    timers.rustle -= dt;
+    if (dist < 5 && timers.rustle <= 0) {
+      timers.rustle = 2.2 + Math.random();
+      SFX.rustle(1 - dist / 6);
     }
   }
 

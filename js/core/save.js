@@ -1,6 +1,8 @@
 // 진행 상황 저장/불러오기. 지금은 브라우저 localStorage에 저장한다.
 // 나중에 서버 저장으로 바꿀 때는 이 파일의 readRaw/writeRaw만 바꾸면 된다.
 
+import { loadStory } from '../systems/story.js';
+
 const SAVE_KEY = 'facility-manager/save';
 const SAVE_VERSION = 12; // 저장 형식이 바뀌면 올린다. 옛 형식은 버리고 새로 시작한다.
 
@@ -51,7 +53,7 @@ function snapshot(state, world) {
     morning: state.morning,
     offday: state.offday,
     inspection: state.inspection,
-    patrol: { ...state.patrol, event: null, figure: null },
+    patrol: { ...state.patrol, event: null, figure: null, scare: null },
     note: state.note,
     story: state.story,
     complaint: state.complaint,
@@ -106,7 +108,7 @@ export function loadGame(state, world) {
   state.inspection = data.inspection ?? null;
   if (data.patrol) state.patrol = data.patrol;
   state.note = data.note ?? null;
-  if (data.story) state.story = data.story;
+  state.story = loadStory(data.story);
   state.complaint = data.complaint ?? null;
   state.talk = data.talk ?? null;
   state.riding = !!data.riding && /^b\d/.test(data.mapId);

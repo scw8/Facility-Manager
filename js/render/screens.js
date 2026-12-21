@@ -1,6 +1,7 @@
 // 게임을 멈추고 띄우는 안내 화면 (업무일지, 휴무일, 기상 등).
 // screen = { title, subtitle, lines: [{ text, color, size }], options?, selected?, action }
 // options가 있으면 선택지 화면이 된다: [{ label, desc }]. closable이면 Esc로 닫을 수 있다고 안내한다
+// optionStart: 긴 목록을 쪽으로 나눠 보여 줄 때 첫 줄의 번호 - 1
 
 import { SCREEN_W, SCREEN_H } from './renderer.js';
 
@@ -63,7 +64,7 @@ export function drawScreenText(layer, screen) {
     screen.options.forEach((option, i) => {
       const selected = i === screen.selected;
       const color = selected ? '#8a3a12' : INK;
-      layer.text(`${selected ? '▶' : ' '} ${i + 1}. ${option.label}`, x + 12, top + i * OPTION_HEIGHT, {
+      layer.text(`${selected ? '▶' : ' '} ${i + 1 + (screen.optionStart ?? 0)}. ${option.label}`, x + 12, top + i * OPTION_HEIGHT, {
         ...plain,
         color,
         size: 7,

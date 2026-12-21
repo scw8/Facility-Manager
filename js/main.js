@@ -78,9 +78,24 @@ import {
   patrolPrompt,
   isPatrolMap,
   allTags,
+  scare,
 } from './systems/patrol.js';
-import { RULES, PATROL_START, PATROL_DEADLINE, PATROL_SCORE, FAINT_EFFECT, SEVENTH_ENDING } from '../data/patrol.js';
-import { createStory, applyStory, nightInfo, storyFinale, ruleLines, noteContent } from './systems/story.js';
+import { PATROL_START, PATROL_DEADLINE, PATROL_SCORE, FAINT_EFFECT } from '../data/patrol.js';
+import { SEVENTH_ENDING, SIX_ENDING, LITTER_HINT, NOTEBOOK_SIZE } from '../data/story.js';
+import {
+  createStory,
+  storyFinale,
+  ruleLines,
+  sheetTitle,
+  sheetVersion,
+  maybeDropNote,
+  dropNear,
+  pickUpNote,
+  litterWhere,
+  notebookPage,
+  notebookList,
+  PICKUP_RANGE,
+} from './systems/story.js';
 import {
   KIND_LABEL,
   isUnitMap,
@@ -103,11 +118,12 @@ import {
 } from './systems/complaints.js';
 import { withDirection } from './core/korean.js';
 import { createRenderer } from './render/renderer.js';
-import { updateAudio, toggleMute, isMuted } from './core/audio.js';
+import { updateAudio, toggleMute, isMuted, playSfx } from './core/audio.js';
 import {
   createTextLayer,
   drawHudGraphics,
   drawHudText,
+  drawScare,
   slotRects,
   HUD_FONT,
   COLOR,
@@ -160,7 +176,9 @@ const state = {
   inspection: null, // 오늘의 검침 데이터 (근무 시작 때 만든다)
   inspecting: null, // 검침 화면에서 보고 있는 지점 key
   patrol: createPatrol(), // 자정 당직 순찰
-  story: createStory(), // 당직 이야기 회차·결말 (js/systems/story.js)
+  story: createStory(), // 당직 이야기: 수첩 쪽지·결말 (js/systems/story.js)
+  noteReturn: null, // 쪽지를 닫으면 돌아갈 화면 (수첩에서 열었을 때)
+  litter: null, // 주민이 알려 주는 쪽지 위치 대사
   note: null, // 읽고 있는 쪽지 id ('rules'는 당직 시 주의사항)
   complaint: null, // 세대 민원 (js/systems/complaints.js)
   talk: null, // 주민 대화 { node, index }
@@ -176,7 +194,7 @@ const state = {
   // 'intro' 시작 설명·도움말 | 'tip' 처음 안내 | 'wake' 기상 시각 | 'inspect' 검침 | 'storage' 공구실 | 'shop' 상점
   // 'report' 업무일지 | 'offday' 휴무일 | 'collapse' 쓰러짐 | 'fired' 해고 | 'note' 쪽지 | 'faint' 순찰 중 기절
   // 'call' 민원 전화 | 'diagnose' 세대 설비 진단 | 'talk' 주민 대화 | 'map' 단지 지도 | 'ending7' 7번째 리더기
-  // 'pause' 일시정지(Esc) | 'name' 새 게임 닉네임 입력
+  // 'pause' 일시정지(Esc) | 'name' 새 게임 닉네임 입력 | 'notebook' 전임자 수첩 | 'litter' 주민이 알려 주는 쪽지 위치
   screen: 'intro',
   nickname: DEFAULT_NICKNAME, // 새 게임에서 정하는 시설기사 이름
   screenReturn: 'wake', // 설명·안내 화면을 닫으면 돌아갈 화면 (null이면 게임으로)
@@ -263,7 +281,7 @@ const game = {
   commute: () => commute(),
   touchTag(tag) {
     const result = touchTag(state, tag);
-    if (result.violation === 'seventh' && storyFinale(state.story)) {
+    if (result.violation === 'seventh') {
       seventhEnding();
       return;
     }
@@ -273,6 +291,7 @@ const game = {
   },
   openNote(id) {
     state.note = id;
+    state.noteReturn = null;
     openScreen('note');
   },
   answerPhone() {
@@ -289,6 +308,12 @@ const game = {
   },
   // 동 엘리베이터: 접수한 민원 세대로 올라간다
   rideLift(door) {
+    // 이야기의 마지막 밤: 처음 보는 B4 버튼
+    if (state.patrol?.active && storyFinale(state.story)) {
+      stopActivities();
+      beginTransition(state, 'b4', { x: 1.5, y: 4.5, angle: 0 }, '지하 4층 · 버튼에 불이 들어왔다');
+      return;
+    }
     const c = state.complaint;
     if (c?.status !== 'accepted') {
       showMessage(`${door.label} · 올라갈 일이 없다 (민원을 접수하면 세대로 간다)`);
@@ -455,6 +480,7 @@ function commute() {
   state.clock.minutes = Math.max(arrival, SHIFT_START);
   state.phase = 'work';
   state.shift = createShiftLog();
+  maybeDropNote(state.story, world, state.clock.day); // 오늘 지하 어딘가에 수첩 쪽지가 떨어질 수도 있다
   if (late > 0) {
     applyEffect(state.stats, MORNING_EFFECTS.late);
     let penalty = MORNING_EFFECTS.late.reputation;
@@ -491,13 +517,20 @@ function commute() {
 function beginPatrol() {
   if (state.phase !== 'work') return;
   const { story } = state;
-  story.night += 1;
-  applyStory(story, world);
   startPatrol(state, world);
-  const night = nightInfo(story);
-  showMessage(night?.start ?? '자정 순찰 시작! 지하 2·3층 태그 리더기 6곳 (01:30까지)', COLOR.ALERT, 4);
-  // 주의사항 종이가 바뀐 날(첫 당직 포함)에는 종이를 다시 펼친다
-  if (night?.sheet) game.openNote('rules');
+  const finale = storyFinale(story);
+  showMessage(
+    finale ? '자정 순찰 시작. 엘리베이터 버튼판에 처음 보는 버튼이 생겼다: B4' : '자정 순찰 시작! 지하 2·3층 태그 리더기 6곳 (01:30까지)',
+    COLOR.ALERT,
+    5
+  );
+  // 주의사항 종이가 바뀌었으면(첫 당직 포함) 종이를 다시 펼친다
+  const version = sheetVersion(story);
+  if (version > story.sheetSeen) {
+    story.sheetSeen = version;
+    if (version > 0 && !finale) showMessage('사무실 주의사항 종이가 어제와 다르다', COLOR.ALERT, 4);
+    game.openNote('rules');
+  }
 }
 
 // 7번째 당직 이후 7번째 리더기를 찍었다: 결말 '일곱'
@@ -518,12 +551,11 @@ function wakeFromSeventh() {
   const office = world.getMap('office');
   state.clock.minutes = Math.max(state.clock.minutes, shiftMinute('06:00'));
   applyEffect(state.stats, SEVENTH_ENDING.effect);
-  applyStory(state.story, world);
   state.mapId = office.id;
   state.riding = false;
   Object.assign(state.player, { x: 7.5, y: 2.5, angle: Math.PI / 2 });
-  state.screen = null;
   showMessage(SEVENTH_ENDING.wake, COLOR.ALERT, 5);
+  game.openNote('nb:0'); // 바닥의 종이 (수첩 1장과 같은 문장, 내 서명)
   saveGame(state, world);
 }
 
@@ -533,10 +565,11 @@ function finishPatrol() {
   addExp(state.progress, PATROL_SCORE.done.exp);
   applyEffect(stats, { reputation: PATROL_SCORE.done.reputation });
   shift.notes.push(`자정 순찰 완료 (경험치 +${PATROL_SCORE.done.exp}, 규칙 위반 ${state.patrol.violations}회)`);
-  // 7번째 당직을 7번째 리더기 없이 마쳤다: 결말 '여섯'
+  // 마지막 밤에 B4로 가지 않고 6곳만 찍었다: 결말 '여섯'
   if (storyFinale(state.story)) {
     state.story.ending = 'six';
-    applyStory(state.story, world);
+    shift.notes.push(SIX_ENDING.log(nick()));
+    setTimeoutMessage(SIX_ENDING.message);
   }
 }
 
@@ -594,6 +627,7 @@ function restartGame() {
 
 const NICKNAME_MAX = 8;
 const nameInput = document.getElementById('name-input');
+const gameEl = document.getElementById('game');
 
 const nick = () => state.nickname || DEFAULT_NICKNAME;
 
@@ -694,7 +728,8 @@ function closeScreen() {
   else if (state.screen === 'storage') state.screen = null;
   else if (state.screen === 'shop') openScreen('offday');
   else if (state.screen === 'intro' || state.screen === 'tip') closeGuide();
-  else if (state.screen === 'note' || state.screen === 'diagnose' || state.screen === 'map') state.screen = null;
+  else if (state.screen === 'note') closeNote();
+  else if (state.screen === 'diagnose' || state.screen === 'map' || state.screen === 'notebook' || state.screen === 'litter') state.screen = null;
 }
 
 // ----- 세대 민원 화면 -----
@@ -729,7 +764,50 @@ function chooseTalk(option) {
     const c = state.complaint;
     setTimeoutMessage(`민원 처리 완료! 경험치 +${exp} · 현관문으로 나가자`);
     if (c.resident !== 'normal') state.shift.notes.push(`진상 민원 응대: ${unitName(c)} (${RESIDENT_KIND[c.resident]})`);
+    // 하루 넘게 방치된 수첩 쪽지: 주민이 "종이 쓰레기" 위치를 알려 준다
+    const where = litterWhere(state.story, world, state.clock.day);
+    if (where) {
+      state.story.drop.hinted = state.clock.day;
+      state.litter = (c.resident === 'normal' ? LITTER_HINT.normal : LITTER_HINT.rude)(where);
+      openScreen('litter');
+    }
   }
+}
+
+// ----- 전임자 수첩 -----
+
+const NOTEBOOK_PAGE = 8;
+
+function pickUpDrop() {
+  const index = pickUpNote(state.story);
+  state.note = `nb:${index}`;
+  state.noteReturn = null;
+  openScreen('note');
+  showMessage(`전임자 수첩 ${state.story.found}/${NOTEBOOK_SIZE} · N 키로 다시 읽기`, COLOR.INFO, 4);
+  saveGame(state, world);
+}
+
+function openNotebook() {
+  if (state.screen === 'notebook') {
+    state.screen = null;
+    return;
+  }
+  if (state.screen || state.transition || isSkipping(state.clock)) return;
+  if (state.story.found === 0) {
+    showMessage('수첩에 끼워 둔 쪽지가 아직 없다. 지하 바닥을 잘 살펴보자');
+    return;
+  }
+  state.work = null;
+  openScreen('notebook');
+}
+
+function closeNote() {
+  if (state.noteReturn === 'notebook') {
+    const index = Number(state.note.slice(3));
+    openScreen('notebook');
+    state.menuIndex = index;
+  } else state.screen = null;
+  state.noteReturn = null;
 }
 
 const RESIDENT_KIND = { demand: '무리한 요구', threat: '협박', chatter: '수다' };
@@ -770,6 +848,7 @@ function screenOptions() {
   if (state.screen === 'storage') return [...STORAGES[state.storage].items, CLOSE];
   if (state.screen === 'shop') return [...SHOP_ITEMS, CLOSE];
   if (state.screen === 'pause') return PAUSE_OPTIONS;
+  if (state.screen === 'notebook') return notebookList(state.story);
   if (state.screen === 'diagnose') return diagnoseOptions();
   if (state.screen === 'talk') return talkScene(state.complaint, state.talk).options;
   return null;
@@ -793,6 +872,15 @@ function advanceScreen() {
       closeGuide();
       break;
     case 'note':
+      closeNote();
+      return;
+    case 'notebook':
+      state.note = `nb:${state.menuIndex}`;
+      state.noteReturn = 'notebook';
+      state.screen = 'note';
+      return;
+    case 'litter':
+      state.litter = null;
       state.screen = null;
       return;
     case 'faint':
@@ -1055,20 +1143,46 @@ function screenContent(kind) {
   if (kind === 'note') {
     if (state.note === 'rules') {
       return {
-        title: RULES.title,
+        title: sheetTitle(state.story),
         subtitle: '사무실 벽에 붙은 종이',
         lines: ruleLines(state.story).map(({ text, hand }) => ({ text, size: 6, color: hand ? '#a02018' : undefined })),
         action: '닫기',
         closable: true,
       };
     }
-    const note = noteContent(state.story, state.note);
+    const page = notebookPage(state.story, Number(state.note.slice(3)), nick());
     return {
-      title: '쪽지',
-      subtitle: note.sub ?? '기둥에 테이프로 붙어 있다. 손글씨다',
-      lines: note.lines.map((text) => ({ text, size: 8, color: '#3a3040' })),
-      action: '그 자리에 둔다',
+      title: page.title,
+      subtitle: page.sub,
+      lines: page.lines.map((text) => ({ text, size: 8, color: page.color })),
+      action: state.noteReturn === 'notebook' ? '수첩으로' : '수첩에 끼운다',
       closable: true,
+    };
+  }
+
+  if (kind === 'notebook') {
+    // 한 쪽에 8줄씩 (고른 줄이 있는 쪽)
+    const all = notebookList(state.story);
+    const start = Math.floor(state.menuIndex / NOTEBOOK_PAGE) * NOTEBOOK_PAGE;
+    const list = all.slice(start, start + NOTEBOOK_PAGE);
+    return {
+      title: '전임자 수첩',
+      subtitle: state.story.ending === 'seventh' ? '수첩이 비어 있다' : `찢어진 쪽지 ${state.story.found}/${NOTEBOOK_SIZE} · 앞장에 "정"이라고 적혀 있다`,
+      lines: [],
+      options: list,
+      optionStart: start,
+      selected: state.menuIndex - start,
+      closable: true,
+    };
+  }
+
+  if (kind === 'litter') {
+    const c = state.complaint;
+    return {
+      title: c ? `${unitName(c)} 주민` : '주민',
+      subtitle: '현관을 나서려는데',
+      lines: (state.litter ?? []).map((text) => ({ text: `"${text}"`, size: 7 })),
+      action: '알겠습니다',
     };
   }
 
@@ -1262,6 +1376,7 @@ const input = setupInput({
   },
   onHelp: openHelp,
   onPause: closeScreen,
+  onNotebook: openNotebook,
   onMap() {
     if (state.screen === 'map') {
       state.screen = null;
@@ -1315,7 +1430,13 @@ const input = setupInput({
     if (state.transition || state.work || isSkipping(state.clock)) return;
     if (patrolPrompt(state)) {
       showMessage('"네?" …대답해 버렸다', COLOR.ALERT, 2.5);
+      // 이름을 부르는 여자: 대답하면 얼굴이 화면 가득
+      if (state.story.found >= 7) scare(state, patrolApi, 'face');
       handleViolation('call');
+      return;
+    }
+    if (dropNear(state.story, state.mapId, state.player, PICKUP_RANGE)) {
+      pickUpDrop();
       return;
     }
     interact(findTarget(currentMap(), state.player), game);
@@ -1448,7 +1569,14 @@ const patrolApi = {
   message: (text, alarm) => showMessage(text, alarm ? COLOR.ALERT : COLOR.INFO, 3),
   violate: (rule) => handleViolation(rule),
   tags: () => allTags(world),
+  sfx: (name) => playSfx(name),
 };
+
+// 바닥에 떨어진 수첩 쪽지
+function dropSprites() {
+  const d = state.story.drop;
+  return d && d.mapId === state.mapId ? [{ x: d.x, y: d.y, texture: 'paper' }] : [];
+}
 
 // 민원 세대의 주민
 function residentSprites() {
@@ -1467,7 +1595,12 @@ function worldMood() {
     patrol: here,
     flashlight: heldItem(state) === 'flashlight' || owns(state, 'headlamp'),
     blackout: here && patrol.event?.type === 'blackout',
-    sprites: here && patrol.figure ? [{ ...patrol.figure, texture: 'figure' }] : residentSprites(),
+    sprites: [
+      ...(here && patrol.figure ? [{ ...patrol.figure, texture: patrol.figure.texture ?? 'figure' }] : residentSprites()),
+      ...dropSprites(),
+    ],
+    // 열린 엘리베이터 안의 B4 인부
+    liftGhost: here && patrol.event?.type === 'elevator' && patrol.event.worker ? (patrol.event.look > 0.5 ? 'look' : 'still') : null,
     tagStatus: (obj) => tagStatus(state, obj),
     phoneRinging: state.complaint?.status === 'ringing',
   };
@@ -1479,6 +1612,9 @@ function update(dt) {
   const { effects, clock } = state;
 
   state.time += dt;
+  // 깜짝 연출은 화면이 떠 있어도(기절 등) 끝까지 흘러간다
+  const scareNow = state.patrol?.scare;
+  if (scareNow && (scareNow.timer -= dt) <= 0) state.patrol.scare = null;
   if (state.screen) return; // 안내 화면이 떠 있는 동안은 멈춘다
 
   const resting = clock.skip?.resting ?? false;
@@ -1538,7 +1674,9 @@ function update(dt) {
     return;
   }
 
-  state.prompt = patrolPrompt(state) ?? promptFor(target, state);
+  state.prompt =
+    patrolPrompt(state) ??
+    (dropNear(state.story, state.mapId, state.player, PICKUP_RANGE) ? '[E] 바닥에 떨어진 종이 줍기' : promptFor(target, state));
   state.objective = currentObjective(state, world);
 
   // 기다리던 안내가 있으면 화면이 조용할 때 띄운다
@@ -1558,6 +1696,10 @@ function draw() {
   const map = currentMap();
   renderer.drawWorld(map, state.player, state.time, worldMood());
   drawHudGraphics(viewCtx, state, map);
+  // 깜짝 연출: 얼굴은 화면 위에 그리고, 흔들림은 게임 화면 전체를 흔든다
+  const scareNow = state.patrol?.scare;
+  if (scareNow?.kind === 'face') drawScare(viewCtx, scareNow, state.time);
+  gameEl.style.transform = scareNow ? `translate(${(Math.random() - 0.5) * 14}px, ${(Math.random() - 0.5) * 10}px)` : '';
   if (state.screen === 'map') {
     drawSiteMap(viewCtx, world, state, state.mapFloor, state.time);
     textLayer.clear();
@@ -1567,6 +1709,8 @@ function draw() {
     drawScreenGraphics(viewCtx, content);
     textLayer.clear();
     drawScreenText(textLayer, content);
+  } else if (scareNow?.kind === 'face') {
+    textLayer.clear(); // 얼굴이 화면을 가득 채우는 동안은 글자도 지운다
   } else {
     drawHudText(textLayer, state, map);
   }
@@ -1619,7 +1763,6 @@ if (loadGame(state, world)) {
   openNameScreen();
 }
 
-applyStory(state.story, world); // 이번 회차에 맞게 쪽지·7번째 리더기를 숨기거나 드러낸다
 syncSpeedButtons();
 
 // 개발용: 주소에 ?debug를 붙이면 콘솔에서 상태를 보고 프레임을 직접 돌릴 수 있다

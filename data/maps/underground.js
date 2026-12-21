@@ -120,14 +120,10 @@ function b2a() {
   g.fill(38, 22, 5, 2, '#').set(40, 22, 'D');
   g.fill(10, 0, 8, 1, '%').fill(1, 24, 6, 1, '%');
   g.set(ZONE_W - 1, AISLE_MID, 'D').set(ZONE_W - 1, AISLE_S, 'D');
-  // 순찰 태그 리더기와 쪽지 (기둥에 붙어 있다)
-  g.put([[12, 8], [36, 16]], 'Q').put([[21, 8], [30, 16]], 'N');
+  // 순찰 태그 리더기 (기둥에 붙어 있다)
+  g.put([[12, 8], [36, 16]], 'Q');
   return {
     id: 'b2a',
-    objects: [
-      { x: 21, y: 8, note: 'b2a1' },
-      { x: 30, y: 16, note: 'b2a2' },
-    ],
     name: '지하 2층 A구역',
     tiles: g.rows(),
     spawn: { x: 24.5, y: AISLE_MID + 0.5, angle: 0 },
@@ -148,13 +144,9 @@ function b2b() {
   g.fill(36, 24, 6, 1, '%').fill(20, 0, 6, 1, '%');
   g.set(0, AISLE_MID, 'D').set(0, AISLE_S, 'D');
   g.set(ZONE_W - 1, AISLE_N, 'W').set(ZONE_W - 1, AISLE_S, 'W');
-  g.put([[9, 16], [33, 8]], 'Q').put([[15, 8], [39, 16]], 'N');
+  g.put([[9, 16], [33, 8]], 'Q');
   return {
     id: 'b2b',
-    objects: [
-      { x: 15, y: 8, note: 'b2b1' },
-      { x: 39, y: 16, note: 'b2b2' },
-    ],
     name: '지하 2층 B구역',
     tiles: g.rows(),
     spawn: { x: 1.5, y: AISLE_MID + 0.5, angle: 0 },
@@ -227,15 +219,9 @@ function b3b() {
   g.fill(8, 24, 6, 1, '%');
   g.set(0, AISLE_N, 'D');
   g.set(w - 1, AISLE_S, 'W');
-  g.put([[9, 8], [30, 16], [12, 16]], 'Q').put([[24, 8], [6, 16], [15, 16]], 'N');
+  g.put([[9, 8], [30, 16]], 'Q');
   return {
     id: 'b3b',
-    objects: [
-      { x: 12, y: 16, seventh: true },
-      { x: 24, y: 8, note: 'b3b1' },
-      { x: 6, y: 16, note: 'b3b2' },
-      { x: 15, y: 16, note: 'b3b3' }, // 7번째 리더기 옆 (7번째 당직)
-    ],
     name: '지하 3층 주차 구역',
     tiles: g.rows(),
     spawn: { x: 1.5, y: AISLE_N + 0.5, angle: 0 },
@@ -247,4 +233,28 @@ function b3b() {
   };
 }
 
-export default [b1a(), b1b(), b2a(), b2b(), b3a(), b3b()];
+// ----- 지하 4층 (준공 때 메운 층) -----
+// 당직 이야기의 마지막 밤에만 엘리베이터 B4 버튼으로 온다 (js/systems/story.js).
+// 지하 3층 주차 구역을 좌우로 뒤집은 모양. 형광등이 거의 없고, 7번째 리더기가 있다.
+function b4() {
+  const w = 41;
+  const g = parkingZone(w, [1, 19, 37]);
+  g.fill(27, 24, 6, 1, '%');
+  g.set(w - 1, AISLE_N, 'L'); // 타고 온 엘리베이터
+  g.put([[30, 16]], 'Q');
+  const rows = g.rows().map((r) => [...r].reverse().join(''));
+  // 뒤집기 전 좌표 x → 뒤집은 뒤 w-1-x
+  return {
+    id: 'b4',
+    name: '지하 4층',
+    hidden: true, // 단지 지도(Tab)에 나오지 않는다
+    tiles: rows,
+    spawn: { x: 1.5, y: AISLE_N + 0.5, angle: 0 },
+    theme: { floor: 'parking' },
+    lamps: { spacing: 9, offsetX: 4, offsetY: 4 },
+    objects: [{ x: w - 1 - 30, y: 16, seventh: true }],
+    doors: [{ id: 'b4-lift', x: 0, y: AISLE_N, to: 'b2a', toDoor: 'b2a-b3', label: '엘리베이터 (지하 2층)' }],
+  };
+}
+
+export default [b1a(), b1b(), b2a(), b2b(), b3a(), b3b(), b4()];

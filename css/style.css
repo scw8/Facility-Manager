@@ -70,6 +70,7 @@ body {
 .speed-btn,
 .mute-btn,
 .map-btn,
+.notebook-btn,
 .bike-btn {
   margin-left: 12px;
   padding: 1px 8px;
@@ -85,6 +86,7 @@ body {
 .speed-btn:hover,
 .mute-btn:hover,
 .map-btn:hover,
+.notebook-btn:hover,
 .bike-btn:hover {
   color: #d6ddd8;
 }

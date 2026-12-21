@@ -374,8 +374,7 @@ const HANDLERS = {
 export function findTarget(map, player) {
   const hit = map.castRay(player.x, player.y, Math.cos(player.angle), Math.sin(player.angle));
   if (isFloorTile(hit.tile) || hit.dist > INTERACT_RANGE) return null;
-  const obj = map.objectAt(hit.cellX, hit.cellY);
-  return obj?.hidden ? null : obj; // 아직 나타나지 않은 쪽지·리더기는 그냥 기둥이다
+  return map.objectAt(hit.cellX, hit.cellY);
 }
 
 export function promptFor(obj, state) {

@@ -16,7 +16,7 @@ const KEY_BINDINGS = {
 
 const INTERACT_KEYS = new Set(['KeyE', 'Space']);
 
-export function setupInput({ onInteract, onMenu, onWheel, onTap, onHelp, onBack, onSpeed, onMute, onBike, onMap, onPause }) {
+export function setupInput({ onInteract, onMenu, onWheel, onTap, onHelp, onBack, onSpeed, onMute, onBike, onMap, onPause, onNotebook }) {
   const input = { forward: false, back: false, left: false, right: false, use: false };
 
   window.addEventListener('keydown', (e) => {
@@ -36,6 +36,8 @@ export function setupInput({ onInteract, onMenu, onWheel, onTap, onHelp, onBack,
       if (!e.repeat) onSpeed();
     } else if (e.code === 'KeyH') {
       if (!e.repeat) onHelp();
+    } else if (e.code === 'KeyN') {
+      if (!e.repeat) onNotebook();
     } else if (e.code === 'KeyB') {
       if (!e.repeat) onBike();
     } else if (e.code === 'Tab') {
@@ -81,7 +83,7 @@ export function setupInput({ onInteract, onMenu, onWheel, onTap, onHelp, onBack,
     button.addEventListener('pointerleave', release);
   }
 
-  const BUTTONS = { 'mute-btn': onMute, 'speed-btn': onSpeed, 'bike-btn': onBike, 'map-btn': onMap, 'pause-btn': onPause };
+  const BUTTONS = { 'mute-btn': onMute, 'speed-btn': onSpeed, 'bike-btn': onBike, 'map-btn': onMap, 'pause-btn': onPause, 'notebook-btn': onNotebook };
   for (const [cls, run] of Object.entries(BUTTONS)) {
     for (const button of document.querySelectorAll(`.${cls}`)) {
       button.addEventListener('click', (e) => {
